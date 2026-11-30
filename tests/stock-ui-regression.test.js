@@ -50,3 +50,10 @@ test("market quote updates keep stock positions and their aggregate return refre
  assert.match(html,/id="stock-unrealized"/);
  assert.match(html,/if\(!q\)\{[^\n]*refreshPositionPnL\(\);return\}/);
 });
+
+test("entire trading web inline script remains parseable after holdings UI changes",()=>{
+ const vm=require("node:vm");
+ const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
+ assert.ok(scripts.length>0);
+ for(const script of scripts)assert.doesNotThrow(()=>new vm.Script(script));
+});
