@@ -57,3 +57,24 @@ test("entire trading web inline script remains parseable after holdings UI chang
  assert.ok(scripts.length>0);
  for(const script of scripts)assert.doesNotThrow(()=>new vm.Script(script));
 });
+
+test("Naver stock changes preserve correct previous close on up and down days",()=>{
+ const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+ const source=fs.readFileSync(path.join(__dirname,"../server.js"),"utf8");
+ const begin=source.indexOf("price=stockNumber(row.closePriceRaw??row.closePrice);");
+ const end=source.indexOf('rawTime=String(row.localTradedAt||"");',begin);
+ assert.ok(begin>0&&end>begin);
+ const logic=source.slice(begin,end);
+ const functionText='(row)=>{let price=0,previousClose=0;const stockNumber=v=>Number(String(v??"").replace(/,/g,""));'+logic+'return {price,previousClose}}';
+ const normalize=vm.runInNewContext(functionText);
+ const rise=normalize({closePriceRaw:"191700",compareToPreviousClosePriceRaw:"12600",compareToPreviousPrice:{code:"2",name:"RISING"}});
+ const fall=normalize({closePriceRaw:"180000",compareToPreviousClosePriceRaw:"12600",compareToPreviousPrice:{code:"5",name:"FALLING"}});
+ assert.equal(rise.previousClose,179100);
+ assert.equal(fall.previousClose,192600);
+ assert.equal(rise.price,191700);
+ assert.equal(fall.price,180000);
+});
+test("stock order rejects closed session as market-closed rather than stale",()=>{
+ const {checkQuote}=require("../stock-internal-engine");
+ assert.throws(()=>checkQuote({price:190000,asOf:"2026-11-30T06:30:00.000Z",source:"NAVER_UNOFFICIAL",marketStatus:"CLOSED",tradeable:false}),/MARKET_CLOSED/);
+});
