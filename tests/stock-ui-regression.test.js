@@ -20,3 +20,33 @@ test("stock order request accepts validated KRX codes and stable browser idempot
  assert.equal(engine.checkOrder({symbol:5930,side:"SELL",qty:"1",requestKey}).symbol,"005930");
  assert.throws(()=>engine.checkOrder({symbol:"005930",side:"BUY",qty:1}),/INVALID_STOCK_ORDER/);
 });
+
+test("open domestic stock positions retain cost basis and show their percentage return",()=>{
+ const vm=require("node:vm");
+ const begin=html.indexOf("function stockPositionCost(position){");
+ const end=html.indexOf("function refreshPositionPnL(){",begin);
+ assert.ok(begin>0&&end>begin,"missing stock return valuation helpers");
+ const segment=html.slice(begin,end);
+ const context={stockFeed:{quotes:{"005930":{price:12000}}},getSym:()=>({kind:"stocks"}),price:()=>12000};
+ vm.runInNewContext(segment,context);
+ const position={id:"STOCK:005930",symbol:"005930",side:"BUY",qty:10,entry:10000,costKrw:"100000"};
+ assert.equal(context.stockPositionCost(position),100000);
+ assert.equal(context.stockPositionReturn(position),20);
+ assert.equal(context.positionFloatingPnl(position),20000);
+ assert.equal(context.stockPositionReturn({...position,costKrw:"110000"}),10000/110000*100);
+ delete context.stockFeed.quotes["005930"];
+ assert.equal(context.stockPositionReturn(position),null);
+ assert.equal(context.positionFloatingPnl(position),null);
+ assert.match(html,/data-position-return/);
+ assert.match(html,/보유주식 수익률/);
+ assert.match(html,/id="stock-return-total"/);
+ assert.match(html,/costKrw:p.costKrw\?\?null/);
+ assert.match(html,/data\.stockCash\+stockMarketValue/);
+ assert.doesNotMatch(html,/filter\(p=>getSym\(p\.symbol\)\.kind==='stocks'\)\.slice\(0,30\)/);
+});
+test("market quote updates keep stock positions and their aggregate return refreshed",()=>{
+ assert.match(html,/else if\(session\.on&&session\.page==='stocks'\)\{refreshPositionPnL\(\)\}/);
+ assert.match(html,/id="stock-account-equity"/);
+ assert.match(html,/id="stock-unrealized"/);
+ assert.match(html,/if\(!q\)\{[^\n]*refreshPositionPnL\(\);return\}/);
+});
