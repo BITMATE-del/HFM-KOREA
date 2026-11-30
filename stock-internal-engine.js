@@ -30,9 +30,9 @@ function checkOrder(b){
 }
 function checkQuote(quote,now=Date.now()){
  const price=Number(quote?.price),asOf=Date.parse(quote?.asOf||"");
+ if(quote?.marketStatus!=="REGULAR_SESSION")fail("MARKET_CLOSED");
  if(!Number.isSafeInteger(price)||price<=0||!Number.isFinite(asOf))fail("REFERENCE_QUOTE_UNAVAILABLE");
  if(now-asOf>60000||asOf-now>5000)fail("REFERENCE_QUOTE_STALE");
- if(quote?.marketStatus!=="REGULAR_SESSION")fail("MARKET_CLOSED");
  if(quote?.tradeable!==true)fail("REFERENCE_QUOTE_UNAVAILABLE");
  if(typeof quote?.source!=="string"||!quote.source)fail("INVALID_QUOTE_SOURCE");
  return {price,asOf:new Date(asOf).toISOString(),source:quote.source};
