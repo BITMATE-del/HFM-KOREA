@@ -391,14 +391,14 @@ function refreshPositionPnL(){
   el.classList.toggle('gain',value!==null&&value>=0);
   el.classList.toggle('loss',value!==null&&value<0);
  });
- $('[data-position-return]').forEach(el=>{
+ $$('[data-position-return]').forEach(el=>{
   const pos=data.positions.find(x=>String(x.id)===el.dataset.positionReturn);if(!pos)return;
   const value=stockPositionReturn(pos);
   el.textContent=value===null?'—':(value>=0?'+':'')+value.toFixed(2)+'%';
   el.classList.toggle('gain',value!==null&&value>=0);
   el.classList.toggle('loss',value!==null&&value<0);
  });
- $('[data-position-mark]').forEach(el=>{
+ $$('[data-position-mark]').forEach(el=>{
   const pos=data.positions.find(x=>String(x.id)===el.dataset.positionMark);if(!pos)return;
   const mark=getSym(pos.symbol).kind==='stocks'?(stockFeed.quotes[pos.symbol]?price(pos.symbol):null):futuresMark(pos);
   el.textContent=mark===null?'—':shownPrice(mark,getSym(pos.symbol));
