@@ -318,6 +318,7 @@ async function pullStockQuote(id){
   const selectedStock=getSym(id),previousTick=selectedStock.tick;selectedStock.price=q.previousClose;selectedStock.tick=stockTick(q.price);selectedStock.margin=q.price;
   priceState[id].price=q.price;
   if(session.on&&session.page==='stocks'&&session.symbol===id){if(firstQuote||previousTick!==selectedStock.tick)render();else{refreshPrices();updateCosts()}}
+  else if(session.on&&session.page==='stocks'){refreshPositionPnL()}
  }catch(e){
   stockFeed.errors[id]='국내주식 시세를 불러올 수 없습니다.';
   if(session.on&&session.page==='stocks'&&session.symbol===id&&!stockFeed.quotes[id])render();
@@ -362,11 +363,20 @@ function futuresMark(position){
  if(Number.isFinite(quoteAge)&&quoteAge>=0&&quoteAge<=60000&&Number(quote?.price)>0)return Number(quote.price);
  return null;
 }
+function stockPositionCost(position){
+ const cost=Number(position.costKrw);
+ return position.costKrw!=null&&Number.isFinite(cost)&&cost>0?cost:Number(position.entry)*Number(position.qty);
+}
+function stockPositionReturn(position){
+ const quote=stockFeed.quotes[position.symbol],cost=stockPositionCost(position);
+ if(!quote||!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||!Number.isFinite(cost)||cost<=0||Number(position.qty)<=0)return null;
+ return (Number(quote.price)*Number(position.qty)-cost)/cost*100;
+}
 function positionFloatingPnl(position){
  const spec=getSym(position.symbol);
  if(spec.kind==='stocks'){
   if(!stockFeed.quotes[position.symbol])return null;
-  return (price(position.symbol)-position.entry)*(position.side==='BUY'?1:-1)*position.qty;
+  return Math.round(price(position.symbol)*position.qty-stockPositionCost(position));
  }
  const mark=futuresMark(position);
  if(mark===null)return null;
@@ -381,11 +391,30 @@ function refreshPositionPnL(){
   el.classList.toggle('gain',value!==null&&value>=0);
   el.classList.toggle('loss',value!==null&&value<0);
  });
- $$('[data-position-mark]').forEach(el=>{
+ $('[data-position-return]').forEach(el=>{
+  const pos=data.positions.find(x=>String(x.id)===el.dataset.positionReturn);if(!pos)return;
+  const value=stockPositionReturn(pos);
+  el.textContent=value===null?'—':(value>=0?'+':'')+value.toFixed(2)+'%';
+  el.classList.toggle('gain',value!==null&&value>=0);
+  el.classList.toggle('loss',value!==null&&value<0);
+ });
+ $('[data-position-mark]').forEach(el=>{
   const pos=data.positions.find(x=>String(x.id)===el.dataset.positionMark);if(!pos)return;
   const mark=getSym(pos.symbol).kind==='stocks'?(stockFeed.quotes[pos.symbol]?price(pos.symbol):null):futuresMark(pos);
   el.textContent=mark===null?'—':shownPrice(mark,getSym(pos.symbol));
  });
+ if(session.page==='stocks'){
+  const positions=data.positions.filter(p=>getSym(p.symbol).kind==='stocks');
+  const values=positions.map(positionFloatingPnl);
+  const valid=values.every(v=>v!==null);
+  const pnl=valid?values.reduce((a,b)=>a+b,0):null;
+  const basis=positions.reduce((a,p)=>a+stockPositionCost(p),0);
+  const rate=pnl===null||!basis?null:pnl/basis*100;
+  const valuation=$('#stock-account-equity'),unrealized=$('#stock-unrealized'),yieldEl=$('#stock-return-total');
+  if(valuation)valuation.textContent=pnl===null?'—':money(data.stockCash+positions.reduce((a,p)=>a+price(p.symbol)*p.qty,0));
+  if(unrealized){unrealized.textContent=pnl===null?'—':money(pnl);unrealized.classList.toggle('gain',pnl!==null&&pnl>=0);unrealized.classList.toggle('loss',pnl!==null&&pnl<0)}
+  if(yieldEl){yieldEl.textContent=rate===null?'—':(rate>=0?'+':'')+rate.toFixed(2)+'%';yieldEl.classList.toggle('gain',rate!==null&&rate>=0);yieldEl.classList.toggle('loss',rate!==null&&rate<0)}
+ }
  if(session.page==='futures'){
   const positions=data.positions.filter(p=>getSym(p.symbol).kind==='futures');
   const values=positions.map(positionFloatingPnl);
@@ -417,9 +446,9 @@ function syncTradingState(){
   data.stockCash=Number(x.wallet?.stocksBalance||0);
   tradingState.stockEnabled=x.internalStockExecutionEnabled===true;
   data.orders=[...(x.orders||[]).map(o=>({id:o.id,symbol:o.symbol,side:o.side,type:o.type.toLowerCase(),qty:o.qty,limit:o.limitPrice,status:o.status==='HELD'?'open':o.status.toLowerCase(),at:o.createdAt,serverHeld:o.status==='HELD',fillPrice:o.fillPrice,realizedPnlKrw:o.realizedPnlKrw})),...(futuresInternal.orders||[]).map(o=>({id:o.id,symbol:o.symbol,side:o.side,type:o.type.toLowerCase(),qty:o.qty,limit:o.limitPrice,status:o.status==='HELD'?'open':o.status.toLowerCase(),at:o.createdAt,serverHeld:o.status==='HELD',internalFutures:true,fillPrice:o.fillPrice,realizedPnlKrw:o.realizedPnlKrw}))];
-  data.positions=[...(x.positions||[]).filter(p=>p.state==='OPEN').map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,margin:0,at:p.openedAt})),...(futuresInternal.positions||[]).map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,margin:Number(p.marginKrw),at:p.openedAt,internalFutures:true}))];
+  data.positions=[...(x.positions||[]).filter(p=>p.state==='OPEN').map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,costKrw:p.costKrw??null,margin:0,at:p.openedAt})),...(futuresInternal.positions||[]).map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,margin:Number(p.marginKrw),at:p.openedAt,internalFutures:true}))];
   data.transactions=[...(futuresInternal.orders||[]).filter(o=>o.status==='FILLED').map(o=>({id:o.id,type:o.action==='CLOSE'?'trade':'fee',kind:'futures',pnl:o.action==='CLOSE'?Number(o.realizedPnlKrw||0):0,amount:o.action==='CLOSE'?Number(o.realizedPnlKrw||0):-Number(o.feeKrw||0),symbol:o.symbol,at:o.updatedAt})),...(x.fills||[]).map(f=>({id:f.id,type:'fee',kind:getSym(f.symbol).kind,amount:-Number(f.feeKrw||0),symbol:f.symbol,at:f.executedAt})),...(x.orders||[]).filter(o=>o.status==='FILLED'&&o.product==='STOCKS'&&o.side==='SELL'&&o.realizedPnlKrw!=null).map(o=>({id:o.id,type:'trade',kind:'stocks',pnl:Number(o.realizedPnlKrw),amount:Number(o.realizedPnlKrw),symbol:o.symbol,at:o.createdAt}))];
-  for(const p of data.positions.filter(p=>getSym(p.symbol).kind==='stocks').slice(0,30))pullStockQuote(p.symbol);
+  for(const p of data.positions.filter(p=>getSym(p.symbol).kind==='stocks'))pullStockQuote(p.symbol);
   tradingState.loaded=true;tradingState.error=null;tradingState.lastAt=Date.now();tradingState.snapshot=newSnapshot;
   if(session.on&&(!previouslyLoaded||oldSnapshot!==newSnapshot)){
    try{render()}catch(viewError){console.error('HFM_RENDER_ERROR',String(viewError?.message||viewError).slice(0,140))}
@@ -669,7 +698,7 @@ function drawChart(){
  window.HFMMarketChart.mount(target,{symbol,tf,dark:session.dark,stock,series:data?.candles||[],source:data?.source||'',feedError:stock?'':(futuresFeed.errors[symbol]||''),indicators:getChartIndicators(),focusOldest:!!futuresFeed.historyView[symbol+'|'+period]});
 }
 function refreshPrices(){if(!$('#platform')||$('#platform').classList.contains('hidden'))return;const s=getSym(session.symbol);const q=s.kind==='stocks'?stockFeed.quotes[s.id]:futuresFeed.quotes[s.id];
- if(!q){for(const el of $$('#trade-current,#book-current'))el.textContent='—';if($('#trade-change'))$('#trade-change').textContent='—';return}
+ if(!q){for(const el of $('#trade-current,#book-current'))el.textContent='—';if($('#trade-change'))$('#trade-change').textContent='—';refreshPositionPnL();return}
  const p=price(s.id),ref=q.previousClose||p,diff=p-ref;for(const el of $$('#trade-current,#book-current'))el.textContent=shownPrice(p,s);if($('#trade-change'))$('#trade-change').textContent=(diff>=0?'+':'')+shownPrice(diff,s)+' ('+(diff/ref*100).toFixed(2)+'%)';if($('#book-rows'))renderTopOfBook(s.id);
  
  if($('#clock'))$('#clock').textContent=new Date().toLocaleTimeString('ko-KR',{hour12:false});refreshPositionPnL();if(session.page==='futures')requestAnimationFrame(drawChart)}
