@@ -181,7 +181,13 @@ async function stockQuote(code){
    const response=await stockHttp("https://polling.finance.naver.com/api/realtime/domestic/stock/"+code);
    row=response?.datas?.find(x=>x.itemCode===code);
    if(!row)throw Error("QUOTE_NOT_FOUND");
-   price=stockNumber(row.closePrice);previousClose=price-stockNumber(row.compareToPreviousClosePrice);
+   price=stockNumber(row.closePriceRaw??row.closePrice);
+   const move=stockNumber(row.compareToPreviousClosePriceRaw??row.compareToPreviousClosePrice);
+   const moveCode=String(row.compareToPreviousPrice?.code||"");
+   const trend=String(row.compareToPreviousPrice?.name||"").toUpperCase();
+   // Naver publishes the magnitude of the change for both rising and falling stocks.
+   const signedMove=moveCode==="5"||moveCode==="4"||trend.includes("FALL")?-Math.abs(move):moveCode==="2"||moveCode==="1"||trend.includes("RIS")?Math.abs(move):moveCode==="3"?0:stockNumber(row.fluctuationsRatioRaw??row.fluctuationsRatio)<0?-Math.abs(move):Math.abs(move);
+   previousClose=price-signedMove;
    rawTime=String(row.localTradedAt||"");
   }catch{
    const response=await stockHttp("https://polling.finance.naver.com/api/realtime?query="+encodeURIComponent("SERVICE_ITEM:"+code));
