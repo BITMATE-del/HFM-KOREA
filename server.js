@@ -12,6 +12,7 @@ const futuresLiveStream=require("./futures-live-stream");
 const memberAdmin=require("./member-admin-api");
 const stockDirectory=require("./stock-directory");
 const stockEngine=require("./stock-internal-engine");
+const economicCalendar=require("./economic-calendar");
 const sandboxSettlement=require("./sandbox-settlement");
 const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".txt":"text/plain; charset=utf-8"};
 
@@ -396,6 +397,11 @@ http.createServer(async (req,res)=>{
     quote:{price:latest.close,asOf:new Date(latest.time*1000).toISOString(),ageSeconds:Math.max(0,Math.floor(oldMs/1000)),
      fresh:oldMs<180000,previousClose:items.length>1?items[items.length-2].close:null},
     candles:items,updatedAt:new Date().toISOString()});
+  }
+  if(url.pathname==="/api/economic-calendar"){
+   if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
+   try{return jsonResponse(res,200,await economicCalendar.getCalendar())}
+   catch{return jsonResponse(res,503,{error:"ECONOMIC_CALENDAR_UNAVAILABLE"})}
   }
   if(url.pathname==="/api/futures/provider-status"){
    if(req.method!=="GET")return jsonResponse(res,405,{ok:false,code:"METHOD_NOT_ALLOWED"});
