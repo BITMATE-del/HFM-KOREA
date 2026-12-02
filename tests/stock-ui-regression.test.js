@@ -104,9 +104,25 @@ test("account recovery retains the last verified snapshot and isolates futures e
  assert.match(html,/if\(getSym\(session\.symbol\)\.kind==='futures'&&!tradingState\.futuresReady\)/);
 });
 test("futures quote status cannot hang indefinitely or throw while the quote is missing",()=>{
- assert.match(html,/AbortSignal\.timeout\(20000\)/);
+ assert.match(html,/AbortSignal\.timeout\(27000\)/);
+ assert.match(html,/},7500\);/);
+ assert.match(html,/clearTimeout\(slowTimer\)/);
  assert.match(html,/err\?\.name==="AbortError"\|\|err\?\.name==="TimeoutError"/);
  assert.match(html,/if\(heading\)heading\.textContent=error\?/);
  assert.match(html,/if\(book\)book\.textContent='—'/);
  assert.match(html,/if\(change\)change\.textContent=error\?/);
+});
+
+test("read-only chart fetch can wait for Basic provider cooldown without weakening order quote rules",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../server.js"),"utf8");
+ const begin=source.indexOf('  if(url.pathname==="/api/futures/market"){');
+ const end=source.indexOf('  if(url.pathname==="/api/economic-calendar"){',begin);
+ assert.ok(begin>0&&end>begin);
+ const market=source.slice(begin,end);
+ assert.match(market,/await marketChartFetch\("\/futures\/v1\/contracts"/);
+ assert.match(market,/await marketChartFetch\("\/futures\/v1\/aggs\/"/);
+ assert.match(source,/first\.code!=="COOLDOWN"/);
+ assert.match(source,/first\.retryAfter\*1000\+100/);
+ assert.match(source,/async function executionQuote\(symbol\)/);
+ assert.match(source,/const contracts=await massiveFetch\("\/futures\/v1\/contracts"/);
 });
