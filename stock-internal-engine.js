@@ -148,8 +148,26 @@ async function rollbackSmoke(){
   }
   const after=await c.query("SELECT stocks_balance FROM hf_wallets WHERE user_id=$1",[userId]);
   if(String(after.rows[0]?.stocks_balance)!=="940000")fail("SMOKE_BALANCE_CHANGED_AFTER_BLOCK");
+  // Rollback-only event grant: paid shares are sellable even while gifted shares are locked.
+  const grantId=crypto.randomUUID();
+  await c.query("INSERT INTO hf_stock_event_grants(id,event_key,event_name,user_id,symbol,granted_qty,available_qty,unit_cost_krw,granted_by) VALUES($1,$2,'주식 지급 검증',$3,'005930',2,2,0,$3)",[grantId,"ROLLBACK-"+grantId,userId]);
+  await c.query("UPDATE hf_stock_positions SET qty=qty+2 WHERE user_id=$1 AND symbol='005930'",[userId]);
+  let eventLocked=false;
+  try{await transact(c,userId,{symbol:"005930",side:"SELL",qty:7,requestKey:crypto.randomUUID()},quote)}
+  catch(e){eventLocked=e.code==="EVENT_SHARES_LOCKED";if(!eventLocked)throw e}
+  if(!eventLocked)fail("SMOKE_EVENT_LOCK_FAILED");
+  const paidSold=await transact(c,userId,{symbol:"005930",side:"SELL",qty:6,requestKey:crypto.randomUUID()},quote);
+  if(paidSold.realizedPnlKrw!=="0")fail("SMOKE_EVENT_PAID_COST_FAILED");
+  const remainingGift=await c.query("SELECT qty,cost_krw FROM hf_stock_positions WHERE user_id=$1 AND symbol='005930'",[userId]);
+  if(Number(remainingGift.rows[0]?.qty)!==2||Number(remainingGift.rows[0]?.cost_krw)!==0)fail("SMOKE_EVENT_POSITION_MISMATCH");
+  await c.query("UPDATE hf_stock_event_grants SET granted_at=NOW()-INTERVAL '22 days' WHERE id=$1",[grantId]);
+  const eventSold=await transact(c,userId,{symbol:"005930",side:"SELL",qty:2,requestKey:crypto.randomUUID()},quote);
+  if(eventSold.realizedPnlKrw!=="20000")fail("SMOKE_EVENT_AFTER_LOCK_FAILED");
+  const used=await c.query("SELECT available_qty FROM hf_stock_event_grants WHERE id=$1",[grantId]);
+  if(Number(used.rows[0]?.available_qty)!==0)fail("SMOKE_EVENT_CONSUME_FAILED");
 
-  return {ok:true,bought:10,sold:4,remaining:6,ledger:2,duplicateBlocked:true,insufficientFundsBlocked:true,oversellBlocked:true,conflictingRetryBlocked:true,rolledBack:true};
+
+  return {ok:true,bought:10,sold:4,remaining:6,ledger:2,duplicateBlocked:true,insufficientFundsBlocked:true,oversellBlocked:true,conflictingRetryBlocked:true,eventLockBlocked:true,eventPaidSharesSellable:true,eventReleasedAfter21Days:true,rolledBack:true};
  }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
 }
 // Rollback-only verification against the production quote provider; no user data persists.
