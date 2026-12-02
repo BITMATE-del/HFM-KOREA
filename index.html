@@ -158,8 +158,14 @@ async function pullFuturesMarket(id,tf="1분"){
  if(futuresFeed.pending.has(key))return;
  if(Date.now()-(futuresFeed.lastRequest[key]||0)<14000)return;
  futuresFeed.lastRequest[key]=Date.now();futuresFeed.pending.add(key);
+ const slowTimer=setTimeout(()=>{
+  if(futuresFeed.pending.has(key)&&!futuresFeed.quotes[id]&&session.on&&session.page==='futures'&&session.symbol===id){
+   futuresFeed.errors[id]='시세 제공처 응답 지연';
+   refreshPrices();drawChart();
+  }
+ },7500);
  try{
-  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(20000)});
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(27000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok||result.product!==id||!Array.isArray(result.candles)||!result.candles.length||!(result.quote?.price>0))throw Error(result.error||"QUOTE_UNAVAILABLE");
   const cached=futuresFeed.bars[key];
@@ -176,7 +182,7 @@ async function pullFuturesMarket(id,tf="1분"){
  }catch(err){
   futuresFeed.errors[id]=err?.name==="AbortError"||err?.name==="TimeoutError"?"시세 제공처 응답 지연":String(err?.message||"DATA_UNAVAILABLE").slice(0,70);
   if(session.on&&session.page==="futures"&&session.symbol===id&&!futuresFeed.quotes[id]){refreshPrices();drawChart()}
- }finally{futuresFeed.pending.delete(key)}
+ }finally{clearTimeout(slowTimer);futuresFeed.pending.delete(key)}
 }
 async function jumpToFuturesHistory(){
  const date=$('[data-futures-history-date]')?.value;
