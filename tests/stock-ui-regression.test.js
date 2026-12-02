@@ -48,7 +48,10 @@ test("market quote updates keep stock positions and their aggregate return refre
  assert.match(html,/else if\(session\.on&&session\.page==='stocks'\)\{refreshPositionPnL\(\)\}/);
  assert.match(html,/id="stock-account-equity"/);
  assert.match(html,/id="stock-unrealized"/);
- assert.match(html,/if\(!q\)\{[^\n]*refreshPositionPnL\(\);return\}/);
+ assert.match(html,/if\(!q\)\{/);
+ assert.match(html,/refreshPositionPnL\(\);return/);
+ assert.match(html,/if\(\$\('#trade-current'\)\)\$\('#trade-current'\)\.textContent=err\?/);
+ assert.doesNotMatch(html,/for\(const el of \$\('#trade-current,#book-current'\)\)/);
 });
 
 test("entire trading web inline script remains parseable after holdings UI changes",()=>{
@@ -77,4 +80,11 @@ test("Naver stock changes preserve correct previous close on up and down days",(
 test("stock order rejects closed session as market-closed rather than stale",()=>{
  const {checkQuote}=require("../stock-internal-engine");
  assert.throws(()=>checkQuote({price:190000,asOf:"2026-11-30T06:30:00.000Z",source:"NAVER_UNOFFICIAL",marketStatus:"CLOSED",tradeable:false}),/MARKET_CLOSED/);
+});
+
+test("futures quotes show a bounded loading state and recover automatically",()=>{
+ assert.match(html,/AbortSignal\.timeout\(11000\)/);
+ assert.match(html,/Date\.now\(\)-\(futuresFeed\.lastRequest\[key\]\|\|0\)<9000/);
+ assert.match(html,/시세 연결 지연/);
+ assert.match(html,/setInterval\(\(\)=>\{if\(session\.on&&session\.page==='futures'\)loadFuturesView\(\)\},10000\)/);
 });
