@@ -164,7 +164,7 @@ async function stockCached(key,age,load){
  stockPending.set(key,job);return job;
 }
 async function stockHttp(url,accept="application/json"){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7800);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3900);
  try{
   const response=await fetch(url,{headers:{"Accept":accept,"User-Agent":"Mozilla/5.0 (compatible; HFMKoreaFutures/1.0)"},signal:controller.signal});
   if(!response.ok)throw Error("STOCK_UPSTREAM_HTTP_"+response.status);
@@ -301,8 +301,12 @@ http.createServer(async (req,res)=>{
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
    const symbol=url.searchParams.get("symbol")||"";
    if(!STOCK_CODE.test(symbol))return jsonResponse(res,400,{error:"INVALID_SYMBOL"});
-   try{if(!await stockDirectory.find(symbol))return jsonResponse(res,404,{error:"STOCK_SYMBOL_NOT_LISTED"})}
-   catch{return jsonResponse(res,503,{error:"STOCK_CATALOG_UNAVAILABLE"})}
+   // Quotes use the six-digit provider symbol directly: do not block live prices on
+   // downloading the separate full KRX directory (which may take several seconds).
+   if(url.pathname.endsWith("/intraday")){
+    try{if(!await stockDirectory.find(symbol))return jsonResponse(res,404,{error:"STOCK_SYMBOL_NOT_LISTED"})}
+    catch{return jsonResponse(res,503,{error:"STOCK_CATALOG_UNAVAILABLE"})}
+   }
    const period=url.searchParams.get("period")||"minute1";
    if(url.pathname.endsWith("/intraday")&&!["minute1","minute3","minute5","minute15","minute60","day","week","month","year"].includes(period))return jsonResponse(res,400,{error:"INVALID_PERIOD"});
    try{
