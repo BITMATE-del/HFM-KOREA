@@ -126,3 +126,14 @@ test("read-only chart fetch can wait for Basic provider cooldown without weakeni
  assert.match(source,/async function executionQuote\(symbol\)/);
  assert.match(source,/const contracts=await massiveFetch\("\/futures\/v1\/contracts"/);
 });
+
+test("unlicensed display-only depth never spends the basic market chart API quota",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"../server.js"),"utf8");
+ const start=server.indexOf('  if(url.pathname==="/api/futures/top-of-book"){');
+ const end=server.indexOf('  // Read-only live trade samples',start);
+ assert.ok(start>0&&end>start);
+ const block=server.slice(start,end);
+ assert.match(block,/if\(process\.env\.MASSIVE_FUTURES_PAID!=="true"\)return jsonResponse\(res,503/);
+ assert.ok(block.indexOf('REALTIME_ENTITLEMENT_REQUIRED')<block.indexOf('await massiveFetch('));
+ assert.match(server,/if\(process\.env\.HFM_PROVIDER_STARTUP_DIAGNOSTICS==="true"\)/);
+});
