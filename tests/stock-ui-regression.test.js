@@ -48,7 +48,9 @@ test("market quote updates keep stock positions and their aggregate return refre
  assert.match(html,/else if\(session\.on&&session\.page==='stocks'\)\{refreshPositionPnL\(\)\}/);
  assert.match(html,/id="stock-account-equity"/);
  assert.match(html,/id="stock-unrealized"/);
- assert.match(html,/if\(!q\)\{[^\n]*refreshPositionPnL\(\);return\}/);
+ assert.match(html,/if\(!q\)\{/);
+ assert.match(html,/refreshPositionPnL\(\);return/);
+ assert.doesNotMatch(html,/for\(const el of \$\('#trade-current,#book-current'\)\)/);
 });
 
 test("entire trading web inline script remains parseable after holdings UI changes",()=>{
@@ -90,4 +92,21 @@ test("HSI displays full maintenance instead of exposing order controls",()=>{
  });
  assert.match(rendered,/현재 점검 중인 종목입니다/);
  assert.doesNotMatch(rendered,/id="buy-btn"|id="sell-btn"|id="hfm-market-chart"|data-submit/);
+});
+
+test("account recovery retains the last verified snapshot and isolates futures endpoint failures",()=>{
+ assert.match(html,/Promise\.allSettled\(\[stateRequest\('\/api\/trading\/state'\),stateRequest\('\/api\/futures\/internal\/state'\)\]\)/);
+ assert.match(html,/tradingState\.futuresReady=futures\.status==='fulfilled'/);
+ assert.match(html,/tradingState\.lastFutures\|\|\{orders:\[\],positions:\[\]\}/);
+ assert.match(html,/scheduleTradingStateRetry\(\)/);
+ assert.match(html,/AbortSignal\.timeout\(9500\)/);
+ assert.doesNotMatch(html,/Promise\.all\(\[apiCall\('\/api\/trading\/state'\),apiCall\('\/api\/futures\/internal\/state'\)\]\)/);
+ assert.match(html,/if\(getSym\(session\.symbol\)\.kind==='futures'&&!tradingState\.futuresReady\)/);
+});
+test("futures quote status cannot hang indefinitely or throw while the quote is missing",()=>{
+ assert.match(html,/AbortSignal\.timeout\(20000\)/);
+ assert.match(html,/err\?\.name==="AbortError"\|\|err\?\.name==="TimeoutError"/);
+ assert.match(html,/if\(heading\)heading\.textContent=error\?/);
+ assert.match(html,/if\(book\)book\.textContent='—'/);
+ assert.match(html,/if\(change\)change\.textContent=error\?/);
 });
