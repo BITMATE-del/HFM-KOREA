@@ -12,6 +12,7 @@ const futuresLiveStream=require("./futures-live-stream");
 const memberAdmin=require("./member-admin-api");
 const stockDirectory=require("./stock-directory");
 const stockEngine=require("./stock-internal-engine");
+const stockEvents=require("./stock-event-api");
 const economicCalendar=require("./economic-calendar");
 const sandboxSettlement=require("./sandbox-settlement");
 const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".txt":"text/plain; charset=utf-8"};
@@ -267,6 +268,7 @@ http.createServer(async (req,res)=>{
   const url=new URL(req.url,"http://localhost");
   if(await memberAdmin.route(req,res,url))return;
   if(await stockEngine.route(req,res,url,stockQuote))return;
+  if(await stockEvents.route(req,res,url))return;
   if(await futuresInternal.route(req,res,url,executionQuote))return;
   if(await tradingApi.route(req,res,url))return;
   if(await fundingApi.route(req,res,url))return;
