@@ -14,7 +14,9 @@ const DDL=[
  "ALTER TABLE hf_futures_internal_positions DROP CONSTRAINT IF EXISTS hf_futures_internal_positions_state_check",
  "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_state_check CHECK(state IN ('OPEN','CLOSED','MERGED'))",
  "ALTER TABLE hf_futures_internal_positions DROP CONSTRAINT IF EXISTS hf_futures_internal_positions_qty_check",
- "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_qty_check CHECK(qty BETWEEN 1 AND 10000)"
+ "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_qty_check CHECK(qty BETWEEN 1 AND 10000)",
+ "ALTER TABLE hf_futures_internal_orders DROP CONSTRAINT IF EXISTS hf_futures_internal_orders_qty_check",
+ "ALTER TABLE hf_futures_internal_orders ADD CONSTRAINT hf_futures_internal_orders_qty_check CHECK(qty BETWEEN 1 AND 10000)"
 ];
 let ready=null;
 const MAX_TOTAL_QTY=10000;
