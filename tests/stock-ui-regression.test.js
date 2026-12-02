@@ -137,3 +137,10 @@ test("unlicensed display-only depth never spends the basic market chart API quot
  assert.ok(block.indexOf('REALTIME_ENTITLEMENT_REQUIRED')<block.indexOf('await massiveFetch('));
  assert.match(server,/if\(process\.env\.HFM_PROVIDER_STARTUP_DIAGNOSTICS==="true"\)/);
 });
+
+test("futures account permission re-renders when degraded endpoint recovers",()=>{
+ assert.match(html,/priorFuturesReady=tradingState\.futuresReady/);
+ assert.match(html,/priorAccountError=tradingState\.error/);
+ assert.match(html,/priorFuturesReady!==tradingState\.futuresReady/);
+ assert.match(html,/priorAccountError!==tradingState\.error/);
+});
