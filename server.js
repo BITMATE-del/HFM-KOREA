@@ -69,6 +69,13 @@ async function massiveFetch(path,params){
  massiveState.pending.set(id,request);
  try{return await request}finally{massiveState.pending.delete(id)}
 }
+// Chart-only retry for provider pacing. Execution and liquidation still use strict immediate quotes.
+async function marketChartFetch(path,params){
+ const first=await massiveFetch(path,params);
+ if(first.code!=="COOLDOWN"||!Number.isFinite(first.retryAfter)||first.retryAfter>17||first.retryAfter<0)return first;
+ await new Promise(resolve=>setTimeout(resolve,first.retryAfter*1000+100));
+ return massiveFetch(path,params);
+}
 async function executionQuote(symbol){
  if(process.env.MASSIVE_FUTURES_PAID!=="true")throw Error("REFERENCE_QUOTE_UNAVAILABLE");
  if(!VALID_PRODUCTS.has(symbol))throw Error("INVALID_ORDER");
@@ -384,13 +391,13 @@ http.createServer(async (req,res)=>{
    if(beforeRaw!==null&&(!Number.isSafeInteger(before)||before<1491177600||before>Math.floor(Date.now()/1000)))
     return jsonResponse(res,400,{error:"INVALID_HISTORY_CURSOR"});
    const date=new Date(before===null?Date.now()-8*60*60*1000:before*1000).toISOString().slice(0,10);
-   const contracts=await massiveFetch("/futures/v1/contracts",{product_code:product,date,active:"true",type:"single",limit:"100",sort:"ticker.asc"});
+   const contracts=await marketChartFetch("/futures/v1/contracts",{product_code:product,date,active:"true",type:"single",limit:"100",sort:"ticker.asc"});
    if(!contracts.ok)return jsonResponse(res,503,{error:"CONTRACTS_UNAVAILABLE",reason:contracts.code});
    const chosen=chooseContract(contracts.results,product);
    if(!chosen)return jsonResponse(res,404,{error:"NO_ACTIVE_CONTRACT"});
-   const aggregateParams={resolution:period,sort:"window_start.desc",limit:period==="1session"?"3000":"5000"};
+   const aggregateParams={resolution:period,sort:"window_start.desc",limit:period==="1session"?"3000":before!==null?"5000":"1200"};
    if(before!==null)aggregateParams["window_start.lt"]=String(BigInt(before)*1000000000n);
-   const bars=await massiveFetch("/futures/v1/aggs/"+encodeURIComponent(chosen.ticker),aggregateParams);
+   const bars=await marketChartFetch("/futures/v1/aggs/"+encodeURIComponent(chosen.ticker),aggregateParams);
    if(!bars.ok)return jsonResponse(res,503,{error:"FUTURES_BARS_UNAVAILABLE",reason:bars.code});
    const items=bars.results.map(x=>{
     let time;try{time=Number(BigInt(String(x.window_start))/1000000000n)}catch{return null}
