@@ -88,3 +88,18 @@ test("futures quotes show a bounded loading state and recover automatically",()=
  assert.match(html,/시세 연결 지연/);
  assert.match(html,/setInterval\(\(\)=>\{if\(session\.on&&session\.page==='futures'\)loadFuturesView\(\)\},10000\)/);
 });
+
+test("HSI renders a full maintenance screen without chart, orderbook or buy/sell actions",()=>{
+ const vm=require("node:vm");
+ const begin=html.indexOf("function tradePage(kind){"),end=html.indexOf("function bottomTable(){",begin);
+ assert.ok(begin>0&&end>begin,"trading view not found");
+ const htmlResult=vm.runInNewContext(html.slice(begin,end)+"\ntradePage('futures')",{
+  session:{symbol:"HSI"},head:()=>'<header>해외선물 거래</header>',
+  instrumentSelect:()=>'<select id="symbol-select"><option value="HSI">항셍지수</option></select>'
+ });
+ assert.match(htmlResult,/현재 점검 중인 종목입니다/);
+ assert.match(htmlResult,/차트·호가·매수·매도/);
+ assert.match(htmlResult,/id="symbol-select"/);
+ assert.doesNotMatch(htmlResult,/id="buy-btn"|id="sell-btn"|id="hfm-market-chart"|id="book-rows"|data-submit/);
+ assert.match(html,/if\(session\.symbol==='HSI'\)\{toast\('항셍지수 선물은 현재 점검 중으로 거래할 수 없습니다\.'/);
+});
