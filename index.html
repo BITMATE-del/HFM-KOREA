@@ -723,7 +723,7 @@ function addToFuturesPosition(id){
   '<div><span>기존 진입가</span><b class="mono">'+shownPrice(p.entry,sym)+'</b></div>'+
   '<div><span>주문 유형</span><b>시장가</b></div>'+
   '<div><span>주문 가격</span><b>실시간 호가로 서버 체결</b></div></div>'+
-  '<p class="muted" style="font-size:11px;margin:9px 0">추가 진입은 별도의 체결 포지션으로 기록됩니다. 기존 계약의 진입가와 청산 이력은 변경되지 않습니다.</p></div>';
+  '<p class="muted" style="font-size:11px;margin:9px 0">추가 진입하면 같은 종목·같은 방향 포지션의 계약수가 합산되고 평균 진입가가 가중평균으로 변경됩니다. 개별 주문·체결 기록은 유지됩니다.</p></div>';
  let selectedQty=0;
  confirmModal(direction,contents,async()=>{
   const requestKey=crypto.randomUUID();
@@ -735,14 +735,15 @@ function addToFuturesPosition(id){
    const result=await apiCall('/api/futures/internal/order','POST',{
     action:'OPEN',symbol:p.symbol,side:p.side,qty:selectedQty,type:'MARKET',limitPrice:null,requestKey
    });
-   toast(result.duplicate?'이미 처리된 주문입니다.':'추가 '+(p.side==='BUY'?'매수':'매도')+' '+selectedQty+'계약이 체결됐습니다.');
+   toast(result.duplicate?'이미 처리된 주문입니다.':'추가 '+(p.side==='BUY'?'매수':'매도')+' '+selectedQty+'계약 체결 · 기존 포지션에 합산됐습니다.');
    syncTradingState();
   }catch(e){
    const errors={INSUFFICIENT_MARGIN:'추가 계약에 필요한 증거금이 부족합니다.',
     REFERENCE_QUOTE_STALE:'실시간 체결 시세가 오래됐습니다.',
     REFERENCE_QUOTE_UNAVAILABLE:'현재 체결 가능한 시세가 없습니다.',
     FUTURES_TRADING_RESTRICTED:'해외선물 거래가 제한된 계정입니다.',
-    INSUFFICIENT_SETTLEMENT_BALANCE:'계좌 잔고가 부족합니다.'};
+    INSUFFICIENT_SETTLEMENT_BALANCE:'계좌 잔고가 부족합니다.',
+    POSITION_QTY_LIMIT:'합산 계약수가 최대 허용 수량을 초과했습니다.'};
    toast(errors[e.message]||'추가 주문 실패: '+e.message);
   }
  },{trade:true,side:p.side,confirmText:direction+' 주문',
