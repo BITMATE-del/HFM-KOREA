@@ -245,7 +245,26 @@ async function rollbackSmoke(){
   let blocked=false;
   try{await executeInTransaction(c,userId,{...close,key:crypto.randomUUID()},quote(22001.25))}catch(e){blocked=e.code==="POSITION_NOT_OPEN";if(!blocked)throw e}
   if(!blocked)fail("SMOKE_DOUBLE_CLOSE");
-  return {ok:true,rolledBack:true,orders:2,ledgerEntries:2,duplicateBlocked:true,doubleCloseBlocked:true};
+  // Verify average-entry consolidation without committing real or test positions.
+  const addOne={...open,key:crypto.randomUUID()};
+  const first=await executeInTransaction(c,userId,addOne,quote(22000));
+  const one=await c.query("SELECT id,qty,entry_price,margin_krw FROM hf_futures_internal_positions WHERE open_order_id=$1",[first.order.id]);
+  if(one.rowCount!==1)fail("SMOKE_MERGE_FIRST_MISSING");
+  const addTwo={...open,qty:2,key:crypto.randomUUID()};
+  const second=await executeInTransaction(c,userId,addTwo,quote(22001));
+  if(second.order.status!=="FILLED")fail("SMOKE_MERGE_SECOND_FAILED");
+  const merged=await c.query("SELECT id,qty,entry_price,margin_krw FROM hf_futures_internal_positions WHERE user_id=$1 AND symbol='NQ' AND side='BUY' AND state='OPEN'",[userId]);
+  const expectedEntry=weightedEntry(1,22000.25,2,22001.25);
+  if(merged.rowCount!==1||merged.rows[0].id!==one.rows[0].id||Number(merged.rows[0].qty)!==3||Math.abs(Number(merged.rows[0].entry_price)-expectedEntry)>0.00001||Number(merged.rows[0].margin_krw)!==1500000)fail("SMOKE_POSITION_MERGE_FAILED");
+  const replay=await executeInTransaction(c,userId,addTwo,quote(22001));
+  if(!replay.duplicate||replay.order.id!==second.order.id)fail("SMOKE_MERGE_DUPLICATE_FAILED");
+  const afterReplay=await c.query("SELECT qty FROM hf_futures_internal_positions WHERE id=$1",[one.rows[0].id]);
+  if(Number(afterReplay.rows[0]?.qty)!==3)fail("SMOKE_MERGE_DOUBLE_COUNT");
+  const addShort={...open,side:"SELL",key:crypto.randomUUID()};
+  await executeInTransaction(c,userId,addShort,quote(22001));
+  const shorts=await c.query("SELECT qty FROM hf_futures_internal_positions WHERE user_id=$1 AND symbol='NQ' AND side='SELL' AND state='OPEN'",[userId]);
+  if(shorts.rowCount!==1||Number(shorts.rows[0].qty)!==1)fail("SMOKE_OPPOSITE_SIDE_MERGED");
+  return {ok:true,rolledBack:true,orders:2,ledgerEntries:2,duplicateBlocked:true,doubleCloseBlocked:true,mergedQty:3,weightedEntry:Number(merged.rows[0].entry_price),oppositeSideSeparate:true};
  }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
 }
 module.exports={ensure,route,state,input,checkQuote,execute,matchPending,executeInTransaction,rollbackSmoke,weightedEntry};
