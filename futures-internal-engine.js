@@ -9,11 +9,53 @@ const DDL=[
  "CREATE INDEX IF NOT EXISTS hf_futures_internal_orders_pending ON hf_futures_internal_orders(status,created_at) WHERE status='HELD'",
  "CREATE TABLE IF NOT EXISTS hf_futures_internal_positions(id UUID PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES hf_users(id),open_order_id UUID NOT NULL UNIQUE REFERENCES hf_futures_internal_orders(id),close_order_id UUID UNIQUE REFERENCES hf_futures_internal_orders(id),symbol VARCHAR(10) NOT NULL,side VARCHAR(4) NOT NULL CHECK(side IN ('BUY','SELL')),qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 100),entry_price NUMERIC(18,5) NOT NULL,margin_krw BIGINT NOT NULL,state VARCHAR(8) NOT NULL DEFAULT 'OPEN' CHECK(state IN ('OPEN','CLOSED')),opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),closed_at TIMESTAMPTZ)",
  "CREATE INDEX IF NOT EXISTS hf_futures_internal_positions_user ON hf_futures_internal_positions(user_id,state)",
- "ALTER TABLE hf_wallet_ledger ADD COLUMN IF NOT EXISTS futures_order_id UUID UNIQUE REFERENCES hf_futures_internal_orders(id)"
+ "ALTER TABLE hf_wallet_ledger ADD COLUMN IF NOT EXISTS futures_order_id UUID UNIQUE REFERENCES hf_futures_internal_orders(id)",
+ "ALTER TABLE hf_futures_internal_positions ADD COLUMN IF NOT EXISTS merged_into UUID",
+ "ALTER TABLE hf_futures_internal_positions DROP CONSTRAINT IF EXISTS hf_futures_internal_positions_state_check",
+ "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_state_check CHECK(state IN ('OPEN','CLOSED','MERGED'))",
+ "ALTER TABLE hf_futures_internal_positions DROP CONSTRAINT IF EXISTS hf_futures_internal_positions_qty_check",
+ "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_qty_check CHECK(qty BETWEEN 1 AND 10000)"
 ];
 let ready=null;
+const MAX_TOTAL_QTY=10000;
+function weightedEntry(currentQty,currentEntry,newQty,newEntry){
+ const qty=Number(currentQty)+Number(newQty);
+ if(!Number.isSafeInteger(qty)||qty<1||qty>MAX_TOTAL_QTY)fail("POSITION_QTY_LIMIT");
+ return (Number(currentQty)*Number(currentEntry)+Number(newQty)*Number(newEntry))/qty;
+}
+// Preserve historical order records and old position IDs; only the consolidated row stays OPEN.
+async function consolidateLegacyPositions(c){
+ const groups=await c.query("SELECT user_id,symbol,side FROM hf_futures_internal_positions WHERE state='OPEN' GROUP BY user_id,symbol,side HAVING COUNT(*)>1");
+ for(const group of groups.rows){
+  const lots=await c.query("SELECT * FROM hf_futures_internal_positions WHERE user_id=$1 AND symbol=$2 AND side=$3 AND state='OPEN' ORDER BY opened_at,id FOR UPDATE",[group.user_id,group.symbol,group.side]);
+  if(lots.rowCount<2)continue;
+  const [primary,...extra]=lots.rows;
+  const qty=lots.rows.reduce((sum,p)=>sum+Number(p.qty),0);
+  if(!Number.isSafeInteger(qty)||qty>MAX_TOTAL_QTY)fail("POSITION_QTY_LIMIT");
+  const margin=lots.rows.reduce((sum,p)=>sum+Number(p.margin_krw),0);
+  const avg=lots.rows.reduce((sum,p)=>sum+Number(p.qty)*Number(p.entry_price),0)/qty;
+  await c.query("UPDATE hf_futures_internal_positions SET qty=$2,entry_price=$3,margin_krw=$4 WHERE id=$1",[primary.id,qty,avg.toFixed(5),margin]);
+  for(const p of extra){
+   await c.query("UPDATE hf_futures_internal_positions SET state='MERGED',merged_into=$2 WHERE id=$1 AND state='OPEN'",[p.id,primary.id]);
+  }
+  await c.query("INSERT INTO hf_audit(actor_id,action,target,detail) VALUES($1,'FUTURES_POSITION_CONSOLIDATED',$2,$3::jsonb)",[group.user_id,primary.id,JSON.stringify({symbol:group.symbol,side:group.side,positionIds:lots.rows.map(p=>p.id),qty,entry:avg,marginKrw:margin})]);
+ }
+}
+async function mergeOpenPosition(c,userId,orderId,symbol,side,qty,price,margin){
+ const current=await c.query("SELECT * FROM hf_futures_internal_positions WHERE user_id=$1 AND symbol=$2 AND side=$3 AND state='OPEN' FOR UPDATE",[userId,symbol,side]);
+ if(current.rowCount>1)fail("POSITION_CONSOLIDATION_REQUIRED");
+ if(!current.rowCount){
+  await c.query("INSERT INTO hf_futures_internal_positions(id,user_id,open_order_id,symbol,side,qty,entry_price,margin_krw) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[crypto.randomUUID(),userId,orderId,symbol,side,qty,price,margin]);
+  return;
+ }
+ const pos=current.rows[0],total=Number(pos.qty)+qty;
+ const avg=weightedEntry(pos.qty,pos.entry_price,qty,price);
+ await c.query("UPDATE hf_futures_internal_positions SET qty=$2,entry_price=$3,margin_krw=margin_krw+$4 WHERE id=$1 AND state='OPEN'",[pos.id,total,avg.toFixed(5),margin]);
+ await c.query("INSERT INTO hf_audit(actor_id,action,target,detail) VALUES($1,'FUTURES_POSITION_ADDED',$2,$3::jsonb)",[userId,pos.id,JSON.stringify({orderId,symbol,side,addedQty:qty,addedPrice:price,totalQty:total,averageEntry:avg})]);
+}
+
 const fail=code=>{const e=Error(code);e.code=code;throw e};
-function ensure(){if(!ready)ready=(async()=>{await stocks.ensure();const c=await pool.connect();try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2033)");for(const q of DDL)await c.query(q);await c.query("COMMIT")}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}})().catch(e=>{ready=null;throw e});return ready}
+function ensure(){if(!ready)ready=(async()=>{await stocks.ensure();const c=await pool.connect();try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2033)");for(const q of DDL)await c.query(q);await consolidateLegacyPositions(c);await c.query("CREATE UNIQUE INDEX IF NOT EXISTS hf_futures_open_one_direction ON hf_futures_internal_positions(user_id,symbol,side) WHERE state='OPEN'");await c.query("COMMIT")}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}})().catch(e=>{ready=null;throw e});return ready}
 const send=(res,code,data)=>{res.writeHead(code,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify(data))};
 async function read(req){let length=0,s="";for await(const chunk of req){length+=chunk.length;if(length>4096)fail("INVALID_BODY");s+=chunk}try{return JSON.parse(s)}catch{fail("INVALID_JSON")}}
 function input(b){
@@ -22,7 +64,7 @@ function input(b){
  const action=String(b.action||"OPEN").toUpperCase(),key=String(b.requestKey||"");
  const limit=b.limitPrice===null||b.limitPrice===undefined?null:Number(b.limitPrice);
  const positionId=String(b.positionId||"");
- if(!SYMS.has(symbol)||!["BUY","SELL"].includes(side)||!Number.isSafeInteger(qty)||qty<1||qty>100||!["MARKET","LIMIT"].includes(type)||!["OPEN","CLOSE"].includes(action)||!UUID.test(key))fail("INVALID_ORDER");
+ if(!SYMS.has(symbol)||!["BUY","SELL"].includes(side)||!Number.isSafeInteger(qty)||qty<1||qty>(action==="CLOSE"?MAX_TOTAL_QTY:100)||!["MARKET","LIMIT"].includes(type)||!["OPEN","CLOSE"].includes(action)||!UUID.test(key))fail("INVALID_ORDER");
  if(type==="LIMIT"){if(!Number.isFinite(limit)||limit<=0)fail("INVALID_TICK_PRICE");calc.toTicks(symbol,limit)}
  if(action==="CLOSE"&&(!UUID.test(positionId)||type!=="MARKET"))fail("INVALID_POSITION");
  if(action==="OPEN"&&positionId)fail("INVALID_POSITION");
@@ -98,7 +140,7 @@ async function executeInTransaction(c,userId,o,q){
  }
  await c.query("INSERT INTO hf_futures_internal_orders(id,user_id,request_key,action,symbol,side,qty,order_type,limit_price,position_id,status,fill_price,fee_krw,realized_pnl_krw,source,quote_at,fx_krw) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",[id,userId,o.key,o.action,o.symbol,o.side,o.qty,o.type,o.limit,o.positionId,status,price,fee,realized,fill?q.source:null,fill?q.asOf:null,fill?1400:null]);
  if(fill){
-  if(o.action==="OPEN")await c.query("INSERT INTO hf_futures_internal_positions(id,user_id,open_order_id,symbol,side,qty,entry_price,margin_krw) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[crypto.randomUUID(),userId,id,o.symbol,o.side,o.qty,price,margin]);
+  if(o.action==="OPEN")await mergeOpenPosition(c,userId,id,o.symbol,o.side,o.qty,price,margin);
   else await c.query("UPDATE hf_futures_internal_positions SET state='CLOSED',close_order_id=$1,closed_at=NOW() WHERE id=$2 AND user_id=$3 AND state='OPEN'",[id,o.positionId,userId]);
   const updated=await c.query("UPDATE hf_wallets SET futures_balance=futures_balance+$1,updated_at=NOW() WHERE user_id=$2 AND futures_balance+$1>=0 RETURNING futures_balance",[String(delta),userId]);
   if(updated.rowCount!==1||Number(updated.rows[0].futures_balance)!==balance+delta)fail("WALLET_UPDATE_FAILED");
@@ -137,7 +179,7 @@ async function matchPending(quoteProvider){
    if(calc.availableMargin({balanceKrw:current,lockedKrw:used,pendingWithdrawalsKrw:Number(pending.rows[0].amount)})<margin+fee){await c.query("ROLLBACK");continue}
    const px=quotePrice(obj,q);
    await c.query("UPDATE hf_futures_internal_orders SET status='FILLED',fill_price=$2,fee_krw=$3,source=$4,quote_at=$5,fx_krw=1400,updated_at=NOW() WHERE id=$1",[order.id,px,fee,q.source,q.asOf]);
-   await c.query("INSERT INTO hf_futures_internal_positions(id,user_id,open_order_id,symbol,side,qty,entry_price,margin_krw) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[crypto.randomUUID(),order.user_id,order.id,order.symbol,order.side,order.qty,px,margin]);
+   await mergeOpenPosition(c,order.user_id,order.id,order.symbol,order.side,order.qty,px,margin);
    const upd=await c.query("UPDATE hf_wallets SET futures_balance=futures_balance-$1 WHERE user_id=$2 AND futures_balance>=$1 RETURNING futures_balance",[fee,order.user_id]);if(!upd.rowCount)fail("INSUFFICIENT_BALANCE");
    await c.query("INSERT INTO hf_wallet_ledger(user_id,request_id,futures_order_id,account,delta,balance_after) VALUES($1,NULL,$2,'FUTURES',$3,$4)",[order.user_id,order.id,-fee,upd.rows[0].futures_balance]);
    await c.query("INSERT INTO hf_audit(actor_id,action,target) VALUES($1,'FUTURES_INTERNAL_FILLED',$2)",[order.user_id,order.id]);
@@ -167,7 +209,7 @@ async function route(req,res,url,quoteProvider){
   if(url.pathname==="/api/futures/internal/cancel"&&req.method==="POST"){const value=await cancel(u.id,String((await read(req)).id||""));send(res,200,{ok:true,...value});return true}
   send(res,404,{error:"NOT_FOUND"});return true;
  }catch(e){
-  const code=e.code||e.message;const expected=new Set(["INVALID_ORDER","INVALID_POSITION","INVALID_TICK_PRICE","INVALID_BODY","INVALID_JSON","INVALID_PRICE","INVALID_QTY","IDEMPOTENCY_CONFLICT","ORDER_NOT_HELD","POSITION_NOT_OPEN","POSITION_MISMATCH","INSUFFICIENT_MARGIN","INSUFFICIENT_SETTLEMENT_BALANCE","MEMBER_NOT_ACTIVE","FUTURES_TRADING_RESTRICTED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","ORIGIN_MISMATCH"]);
+  const code=e.code||e.message;const expected=new Set(["INVALID_ORDER","INVALID_POSITION","INVALID_TICK_PRICE","INVALID_BODY","INVALID_JSON","INVALID_PRICE","INVALID_QTY","IDEMPOTENCY_CONFLICT","ORDER_NOT_HELD","POSITION_NOT_OPEN","POSITION_MISMATCH","POSITION_QTY_LIMIT","POSITION_CONSOLIDATION_REQUIRED","INSUFFICIENT_MARGIN","INSUFFICIENT_SETTLEMENT_BALANCE","MEMBER_NOT_ACTIVE","FUTURES_TRADING_RESTRICTED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","ORIGIN_MISMATCH"]);
   if(!expected.has(code))console.error("FUTURES_INTERNAL_ENGINE_ERROR",String(e.message).slice(0,100));
   send(res,code==="FUTURES_TRADING_RESTRICTED"||code==="ORIGIN_MISMATCH"?403:code==="INSUFFICIENT_MARGIN"||code==="INSUFFICIENT_SETTLEMENT_BALANCE"||code==="POSITION_NOT_OPEN"||code==="ORDER_NOT_HELD"||code==="IDEMPOTENCY_CONFLICT"?409:expected.has(code)?400:503,{error:expected.has(code)?code:"FUTURES_INTERNAL_UNAVAILABLE"});return true;
  }
@@ -204,4 +246,4 @@ async function rollbackSmoke(){
   return {ok:true,rolledBack:true,orders:2,ledgerEntries:2,duplicateBlocked:true,doubleCloseBlocked:true};
  }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
 }
-module.exports={ensure,route,state,input,checkQuote,execute,matchPending,executeInTransaction,rollbackSmoke};
+module.exports={ensure,route,state,input,checkQuote,execute,matchPending,executeInTransaction,rollbackSmoke,weightedEntry};
