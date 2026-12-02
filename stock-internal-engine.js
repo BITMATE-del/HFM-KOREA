@@ -5,7 +5,7 @@
  * Not callable with a synthetic quote through HTTP. Require a sufficiently recent
  * server-side provider price and explicit feature configuration. */
 const crypto=require("node:crypto");
-const core=require("./app-api"),funding=require("./funding-api"),directory=require("./stock-directory");
+const core=require("./app-api"),funding=require("./funding-api"),directory=require("./stock-directory"),stockEvents=require("./stock-event-api");
 const {pool,auth}=core;
 const SQL=[
  "CREATE TABLE IF NOT EXISTS hf_stock_positions(user_id BIGINT NOT NULL REFERENCES hf_users(id) ON DELETE CASCADE,symbol CHAR(6) NOT NULL,qty BIGINT NOT NULL DEFAULT 0 CHECK(qty>=0),cost_krw BIGINT NOT NULL DEFAULT 0 CHECK(cost_krw>=0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(user_id,symbol))",
@@ -53,6 +53,7 @@ async function ensure(){
   const c=await pool.connect();
   try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2031)");for(const sql of SQL)await c.query(sql);await c.query("COMMIT")}
   catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
+  await stockEvents.ensure();
  })().catch(e=>{initialized=null;throw e});
  return initialized;
 }
@@ -99,7 +100,8 @@ async function transact(c,userId,order,quote){
  }else{
   const pos=await c.query("SELECT qty,cost_krw FROM hf_stock_positions WHERE user_id=$1 AND symbol=$2 FOR UPDATE",[userId,symbol]);
   if(!pos.rowCount||BigInt(pos.rows[0].qty)<BigInt(qty))fail("INSUFFICIENT_SHARES");
-  release=realizedCost(pos.rows[0].qty,pos.rows[0].cost_krw,qty);
+  const eventSale=await stockEvents.consumeForSale(c,userId,symbol,qty,pos.rows[0].qty,pos.rows[0].cost_krw,id);
+  release=eventSale.releaseCost===null?realizedCost(pos.rows[0].qty,pos.rows[0].cost_krw,qty):eventSale.releaseCost;
   delta=gross-fee;
   await c.query("UPDATE hf_stock_positions SET qty=qty-$3,cost_krw=cost_krw-$4,updated_at=NOW() WHERE user_id=$1 AND symbol=$2",[userId,symbol,qty,String(release)]);
  }
@@ -203,8 +205,8 @@ async function route(req,res,url,quoteProvider){
    send(res,200,{ok:true,executionMode:"INTERNAL_MARKET_REFERENCE",...result});return true;
   }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
  }catch(e){
-  const errors=new Set(["INVALID_STOCK_ORDER","INVALID_BODY","INVALID_JSON","ORDER_TOO_LARGE","IDEMPOTENCY_CONFLICT","INSUFFICIENT_BALANCE","INSUFFICIENT_SHARES","STOCK_TRADING_RESTRICTED","MARKET_CLOSED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","QUOTE_ENTITLEMENT_REQUIRED"]);
-  const code=e.code||e.message;const status=code==="INSUFFICIENT_BALANCE"||code==="INSUFFICIENT_SHARES"||code==="IDEMPOTENCY_CONFLICT"?409:code==="STOCK_TRADING_RESTRICTED"?403:code==="MARKET_CLOSED"||code==="REFERENCE_QUOTE_STALE"||code==="REFERENCE_QUOTE_UNAVAILABLE"||code==="QUOTE_ENTITLEMENT_REQUIRED"?503:errors.has(code)?400:503;
+  const errors=new Set(["EVENT_SHARES_LOCKED","EVENT_POSITION_INCONSISTENT","EVENT_COST_INCONSISTENT","INVALID_STOCK_ORDER","INVALID_BODY","INVALID_JSON","ORDER_TOO_LARGE","IDEMPOTENCY_CONFLICT","INSUFFICIENT_BALANCE","INSUFFICIENT_SHARES","STOCK_TRADING_RESTRICTED","MARKET_CLOSED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","QUOTE_ENTITLEMENT_REQUIRED"]);
+  const code=e.code||e.message;const status=code==="INSUFFICIENT_BALANCE"||code==="INSUFFICIENT_SHARES"||code==="IDEMPOTENCY_CONFLICT"||code==="EVENT_SHARES_LOCKED"||code==="EVENT_POSITION_INCONSISTENT"||code==="EVENT_COST_INCONSISTENT"?409:code==="STOCK_TRADING_RESTRICTED"?403:code==="MARKET_CLOSED"||code==="REFERENCE_QUOTE_STALE"||code==="REFERENCE_QUOTE_UNAVAILABLE"||code==="QUOTE_ENTITLEMENT_REQUIRED"?503:errors.has(code)?400:503;
   console.warn("HFM_STOCK_ORDER_REJECTED",JSON.stringify({code:errors.has(code)?code:"STOCK_EXECUTION_FAILED",status}));
   if(!errors.has(code))console.error("HFM_STOCK_ENGINE_ERROR",String(e.message).slice(0,90));
   send(res,status,{error:errors.has(code)?code:"STOCK_EXECUTION_FAILED"});return true;
