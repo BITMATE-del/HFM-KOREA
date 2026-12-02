@@ -471,6 +471,8 @@ function syncTradingState(){
   tradingState.futuresReady=futures.status==='fulfilled';
   if(!tradingState.futuresReady)console.warn('HFM_FUTURES_STATE_RETRY',String(futures.reason?.message||futures.reason).slice(0,80));
   const previouslyLoaded=tradingState.loaded;
+  const priorFuturesReady=tradingState.futuresReady;
+  const priorAccountError=tradingState.error;
   const oldSnapshot=tradingState.snapshot;
   const newSnapshot=JSON.stringify({orders:x.orders,positions:x.positions,fills:x.fills,wallet:x.wallet,futuresOrders:futuresInternal.orders,futuresPositions:futuresInternal.positions});
   data.cash=Number(x.wallet?.futuresBalance||0);
@@ -485,7 +487,7 @@ function syncTradingState(){
   tradingState.lastAt=Date.now();tradingState.snapshot=newSnapshot;
   if(tradingState.futuresReady){tradingState.retryCount=0;clearTimeout(tradingState.retryTimer);tradingState.retryTimer=null}
   else scheduleTradingStateRetry();
-  if(session.on&&(!previouslyLoaded||oldSnapshot!==newSnapshot)){
+  if(session.on&&(!previouslyLoaded||oldSnapshot!==newSnapshot||priorFuturesReady!==tradingState.futuresReady||priorAccountError!==tradingState.error)){
    try{render()}catch(viewError){console.error('HFM_RENDER_ERROR',String(viewError?.message||viewError).slice(0,140))}
   }
  }).catch(e=>{
