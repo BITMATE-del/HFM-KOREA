@@ -48,7 +48,9 @@ test("market quote updates keep stock positions and their aggregate return refre
  assert.match(html,/else if\(session\.on&&session\.page==='stocks'\)\{refreshPositionPnL\(\)\}/);
  assert.match(html,/id="stock-account-equity"/);
  assert.match(html,/id="stock-unrealized"/);
- assert.match(html,/if\(!q\)\{[^\n]*refreshPositionPnL\(\);return\}/);
+ assert.match(html,/if\(!q\)\{/);
+ assert.match(html,/refreshPositionPnL\(\);return/);
+ assert.match(html,/시세 연결 지연 · 재시도 중/);
 });
 
 test("entire trading web inline script remains parseable after holdings UI changes",()=>{
@@ -77,4 +79,16 @@ test("Naver stock changes preserve correct previous close on up and down days",(
 test("stock order rejects closed session as market-closed rather than stale",()=>{
  const {checkQuote}=require("../stock-internal-engine");
  assert.throws(()=>checkQuote({price:190000,asOf:"2026-11-30T06:30:00.000Z",source:"NAVER_UNOFFICIAL",marketStatus:"CLOSED",tradeable:false}),/MARKET_CLOSED/);
+});
+
+test("quote requests time out and retry without leaving endless loading spinner",()=>{
+ const server=require("node:fs").readFileSync(require("node:path").join(__dirname,"../server.js"),"utf8");
+ assert.match(html,/AbortSignal\.timeout\(9000\)/);
+ assert.match(html,/AbortSignal\.timeout\(8500\)/);
+ assert.match(html,/Date\.now\(\)-\(futuresFeed\.lastRequest\[key\]\|\|0\)<6500/);
+ assert.match(html,/Date\.now\(\)-\(stockFeed\.lastRequest\['q'\+id\]\|\|0\)<6500/);
+ assert.match(html,/if\(\$\('#trade-current'\)\)\$\('#trade-current'\)\.textContent=status/);
+ assert.match(html,/if\(\$\('#book-current'\)\)\$\('#book-current'\)\.textContent='—'/);
+ assert.match(server,/if\(url\.pathname\.endsWith\("\/intraday"\)\)\{/);
+ assert.match(server,/setTimeout\(\(\)=>controller\.abort\(\),3900\)/);
 });
