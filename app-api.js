@@ -69,8 +69,6 @@ async function initialize(){
     }
    }else console.warn("HFM_BOOTSTRAP_USERNAME_ROLE_CONFLICT");
   }
-  const bootstrapDiag=await c.query("SELECT EXISTS(SELECT 1 FROM hf_users WHERE username='admin' AND role='ADMIN') AS admin_exists, EXISTS(SELECT 1 FROM hf_users WHERE username=$1 AND role='ADMIN') AS bootstrap_exists",[id]);
-  console.log("HFM_ADMIN_BOOTSTRAP_DIAGNOSTIC",JSON.stringify({requestedAdminUsernameIsBootstrap:id==="admin",bootstrapConfigValid:/^[a-z0-9_]{4,32}$/.test(id)&&pwd.length>=16,adminAccountExists:bootstrapDiag.rows[0]?.admin_exists===true,bootstrapAccountExists:bootstrapDiag.rows[0]?.bootstrap_exists===true}));
   await c.query("COMMIT");
  }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
  // Notices are optional content. Run their seed outside the critical auth init transaction.
