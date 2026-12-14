@@ -470,7 +470,7 @@ async function seedServiceNotices(c){
     WHERE title=$4::varchar(160)
       AND NOT EXISTS(SELECT 1 FROM hf_notices WHERE title=$1::varchar(160))`,
     [notice.title,notice.body,prior.body,prior.title,
-     '\\n\\n※ 이 자료는 서비스 이용 안내를 시기별로 재정리한 아카이브입니다. 최초 게시 시각을 의미하지 않습니다.']);
+     '※ 이 자료는 서비스 이용 안내를 시기별로 재정리한 아카이브입니다. 최초 게시 시각을 의미하지 않습니다.']);
   await c.query(`INSERT INTO hf_notices(title,body,pinned,visible)
     SELECT $1::varchar(160),$2::text,$3::boolean,TRUE
     WHERE NOT EXISTS(SELECT 1 FROM hf_notices WHERE title=$1::varchar(160) OR title=$4::varchar(160))`,
