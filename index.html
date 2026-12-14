@@ -930,7 +930,7 @@ function supportPage(){
 const noticeArchiveFilter={year:"all",keyword:""};
 function noticesPage(){
  noticeLoad();
- const archive=/^\\[운영 안내 아카이브 · (20\\d{2})\\.(0[1-9]|1[0-2])\\]/;
+ const archive=/^\[운영 안내 아카이브 · (20\d{2})\.(0[1-9]|1[0-2])\]/;
  const keyword=noticeArchiveFilter.keyword.trim().toLowerCase();
  const all=appState.notices.map(n=>({...n,archive:n.title.match(archive)}));
  const filtered=all.filter(n=>(noticeArchiveFilter.year==="all"||noticeArchiveFilter.year==="current"&&!n.archive||n.archive?.[1]===noticeArchiveFilter.year)&&(!keyword||(n.title+" "+n.body).toLowerCase().includes(keyword)));
