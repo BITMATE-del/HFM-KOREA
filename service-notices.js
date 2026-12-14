@@ -232,8 +232,8 @@ const notices=[
 async function seedServiceNotices(c){
  for(const notice of notices){
   await c.query(`INSERT INTO hf_notices(title,body,pinned,visible)
-   SELECT $1,$2,$3,TRUE
-   WHERE NOT EXISTS (SELECT 1 FROM hf_notices WHERE title=$1)`,
+   SELECT $1::varchar(160),$2::text,$3::boolean,TRUE
+   WHERE NOT EXISTS (SELECT 1 FROM hf_notices WHERE title=$1::varchar(160))`,
    [notice.title,notice.body,notice.pinned]);
  }
 }
