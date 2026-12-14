@@ -44,8 +44,6 @@ async function initialize(){
  try{
   await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2026)");
   for(const sql of tables)await c.query(sql);
-  // Insert present-day service guidance and retrospective archive without falsifying publication timestamps.
-  await require("./service-notices").seedServiceNotices(c);
   const id=String(process.env.HFM_BOOTSTRAP_ADMIN_ID||"").toLowerCase(),pwd=String(process.env.HFM_BOOTSTRAP_ADMIN_PASSWORD||"");
   if(/^[a-z0-9_]{4,32}$/.test(id)&&pwd.length>=16){
    const row=await c.query("SELECT id,role FROM hf_users WHERE username=$1 FOR UPDATE",[id]);
