@@ -927,24 +927,19 @@ function supportPage(){
  const list=appState.user?appState.messages.map(m=>({by:m.sender==='MEMBER'?'me':'agent',message:m.message,at:m.created_at})):data.support;
  return head('고객센터','회원 1:1 상담')+'<section class="panel"><div class="panel-head"><h3 class="panel-title">상담 내역</h3></div><div class="chat-area" id="chat-area">'+(list.map(m=>'<div class="bubble '+(m.by==='me'?'mine':'')+'">'+X(m.message)+'<div class="tiny" style="opacity:.6;margin-top:5px">'+dt(m.at)+'</div></div>').join('')||'<div class="muted" style="padding:20px">'+(appState.messageError||'상담 메시지가 없습니다.')+'</div>')+'</div><form class="chat-compose" id="chat-form"><input class="field" name="message" maxlength="3000" required placeholder="상담 메시지 입력" aria-label="상담 메시지"><button class="btn btn-primary" type="submit">전송</button></form></section>';
 }
-const noticeArchiveFilter={year:"all",keyword:""};
+const noticeFilter={type:"all",keyword:""};
 function noticesPage(){
  noticeLoad();
- const archive=/^\[운영 안내 아카이브 · (20\d{2})\.(0[1-9]|1[0-2])\]/;
- const keyword=noticeArchiveFilter.keyword.trim().toLowerCase();
- const all=appState.notices.map(n=>({...n,archive:n.title.match(archive)}));
- const filtered=all.filter(n=>(noticeArchiveFilter.year==="all"||noticeArchiveFilter.year==="current"&&!n.archive||n.archive?.[1]===noticeArchiveFilter.year)&&(!keyword||(n.title+" "+n.body).toLowerCase().includes(keyword)));
- const rows=filtered.map(n=>{
-  const period=n.archive?n.archive[1]+"."+n.archive[2]:null;
-  const title=n.archive?n.title.replace(archive,"").trim():n.title;
-  return '<details class="notice-item" style="padding:16px 18px;border-bottom:1px solid var(--border);background:var(--surface);border-radius:0" '+(n.pinned?'open':'')+'><summary style="cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none"><span style="flex:1;min-width:0;font-weight:650;color:var(--text)">'+X(title)+'</span>'+(period?'<span class="pill" style="white-space:nowrap">'+X(period)+'</span>':'')+(n.pinned?'<span class="pill">중요</span>':'')+'<span class="muted tiny" style="white-space:nowrap">'+new Date(n.createdAt).toLocaleDateString('ko-KR')+'</span></summary><div style="padding:14px 2px 4px;color:var(--sub);line-height:1.85;white-space:pre-wrap">'+X(n.body)+'</div></details>';
- }).join("");
- const options=[["all","전체"],["current","현재 안내"],["2026","2026년"],["2025","2025년"],["2024","2024년"]].map(([v,t])=>'<option value="'+v+'" '+(noticeArchiveFilter.year===v?'selected':'')+'>'+t+'</option>').join("");
- return head('공지사항','서비스 이용 안내 · 2024년 6월 개설 기준 운영 안내 아카이브')+
+ const keyword=noticeFilter.keyword.trim().toLowerCase();
+ const filtered=appState.notices.filter(n=>
+  (noticeFilter.type==="all"||noticeFilter.type==="pinned"&&n.pinned||noticeFilter.type==="general"&&!n.pinned)
+  &&(!keyword||(n.title+" "+n.body).toLowerCase().includes(keyword)));
+ const rows=filtered.map(n=>'<details class="notice-item" style="padding:16px 18px;border-bottom:1px solid var(--border);background:var(--surface)" '+(n.pinned?'open':'')+'><summary style="cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none"><span style="flex:1;min-width:0;font-weight:650;color:var(--text)">'+X(n.title)+'</span>'+(n.pinned?'<span class="pill">중요</span>':'')+'<span class="muted tiny" style="white-space:nowrap">'+new Date(n.createdAt).toLocaleDateString('ko-KR')+'</span></summary><div style="padding:14px 2px 4px;color:var(--sub);line-height:1.85;white-space:pre-wrap">'+X(n.body)+'</div></details>').join("");
+ const options=[["all","전체 공지"],["pinned","중요 공지"],["general","일반 공지"]].map(([v,t])=>'<option value="'+v+'" '+(noticeFilter.type===v?'selected':'')+'>'+t+'</option>').join("");
+ return head('공지사항','서비스 운영 및 이용 안내')+
   '<section class="panel"><div class="panel-head"><h3 class="panel-title">공지사항 <span class="muted tiny">'+filtered.length+'건</span></h3></div>'+
-  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--border)"><select id="notice-year" class="field" style="max-width:150px" aria-label="공지 연도">'+options+'</select><input id="notice-keyword" class="field" type="search" placeholder="공지 검색" aria-label="공지 검색" value="'+X(noticeArchiveFilter.keyword)+'" style="flex:1;min-width:170px;max-width:310px"></div>'+
-  '<div class="notice-list" style="padding:0">'+(rows||'<div style="padding:24px;color:var(--sub)">'+(appState.noticeError||(!appState.noticeLoaded?'공지사항 조회 중...':'검색 결과가 없습니다.'))+'</div>')+'</div>'+
-  '<div class="pagination">아카이브의 연월은 안내 주제의 대상 시기이며, 우측 날짜는 실제 등록일입니다.</div></section>';
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--border)"><select id="notice-type" class="field" style="max-width:150px" aria-label="공지 분류">'+options+'</select><input id="notice-keyword" class="field" type="search" placeholder="공지 검색" aria-label="공지 검색" value="'+X(noticeFilter.keyword)+'" style="flex:1;min-width:170px;max-width:310px"></div>'+
+  '<div class="notice-list" style="padding:0">'+(rows||'<div style="padding:24px;color:var(--sub)">'+(appState.noticeError||(!appState.noticeLoaded?'공지사항 조회 중...':'검색 결과가 없습니다.'))+'</div>')+'</div></section>';
 }
 function accountPage(){
  const u=appState.user;
@@ -952,8 +947,8 @@ function accountPage(){
 }
 function render(){if(!session.on)return;const page=session.page;if(page==='stocks'&&getSym(session.symbol).kind!=='stocks')session.symbol='005930';if(page==='futures'&&getSym(session.symbol).kind!=='futures')session.symbol='NQ';$$('.nav-item').forEach(b=>b.classList.toggle('selected',b.dataset.page===page));$('#main-content').innerHTML=({futures:()=>tradePage('futures'),stocks:()=>tradePage('stocks'),quotes:quotesPage,wallet:walletPage,orders:ordersPage,pnl:pnlPage,calendar:calendarPage,support:supportPage,notices:noticesPage,account:accountPage}[page]||quotesPage)();refreshPrices();if(['futures','stocks'].includes(page))requestAnimationFrame(drawChart);if(page==='stocks')loadStockView();if(page==='futures'){loadFuturesView();renderTopOfBook(session.symbol);pullFuturesTop(session.symbol)}if(page==='support'){$('#chat-area').scrollTop=$('#chat-area').scrollHeight}bindPage();if(page==='calendar')loadCalendar()}
 function bindPage(){
- if($('#notice-year'))$('#notice-year').onchange=e=>{noticeArchiveFilter.year=e.target.value;render()};
- if($('#notice-keyword'))$('#notice-keyword').onchange=e=>{noticeArchiveFilter.keyword=e.target.value;render()};
+ if($('#notice-type'))$('#notice-type').onchange=e=>{noticeFilter.type=e.target.value;render()};
+ if($('#notice-keyword'))$('#notice-keyword').onchange=e=>{noticeFilter.keyword=e.target.value;render()};
 
  if($('#calendar-period'))$('#calendar-period').onchange=e=>{calendarFeed.period=e.target.value;render()};
  if($('#calendar-impact'))$('#calendar-impact').onchange=e=>{calendarFeed.impact=e.target.value;render()};
