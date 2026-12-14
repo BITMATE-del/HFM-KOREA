@@ -71,6 +71,10 @@ async function initialize(){
   }
   await c.query("COMMIT");
  }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
+ // Notices are optional content. Run their seed outside the critical auth init transaction.
+ setImmediate(()=>require("./service-notices").seedServiceNotices(pool)
+  .then(()=>console.log("HFM_SERVICE_NOTICES_READY"))
+  .catch(e=>console.warn("HFM_SERVICE_NOTICES_SEED_FAILED",String(e.code||e.message).slice(0,100))));
 }
 function ensureReady(){if(!initializing)initializing=initialize().catch(e=>{initializing=null;throw e});return initializing}
 function send(res,status,data,headers={}){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...headers});res.end(JSON.stringify(data))}
