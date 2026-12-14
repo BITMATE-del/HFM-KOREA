@@ -21,7 +21,8 @@ test("archive headings refer to periods covered, not invented original post time
  assert.match(src,/notice-year/);
  assert.match(src,/notice-keyword/);
  const app=fs.readFileSync(path.join(__dirname,"../app-api.js"),"utf8");
- assert.match(app,/seedServiceNotices\(c\)/);
+ assert.match(app,/seedServiceNotices\(pool\)/);
+ assert.doesNotMatch(app,/await require\("\.\/service-notices"\)\.seedServiceNotices\(c\)/);
  const scripts=[...src.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);
  for(const script of scripts)assert.doesNotThrow(()=>new vm.Script(script));
