@@ -57,6 +57,22 @@ async function mergeOpenPosition(c,userId,orderId,symbol,side,qty,price,margin){
 }
 
 const fail=code=>{const e=Error(code);e.code=code;throw e};
+// An averaged entry from multiple fills need not fall on an exchange tick.
+// Only the executed exit quote must be tick-aligned. The stored weighted entry
+// remains unchanged for reporting and accounting.
+function consolidatedClosePnlKrw({symbol,side,entry,exit,qty,krwPerUsd}){
+ const spec=calc.specFor(symbol);
+ calc.toTicks(symbol,exit);
+ if(!Number.isFinite(entry)||entry<=0||entry>=100000000)fail("INVALID_PRICE");
+ if(!Number.isSafeInteger(qty)||qty<1||qty>MAX_TOTAL_QTY)fail("INVALID_QTY");
+ if(!Number.isSafeInteger(krwPerUsd)||krwPerUsd<1||krwPerUsd>10000)fail("INVALID_FX");
+ if(side!=="BUY"&&side!=="SELL")fail("INVALID_SIDE");
+ const gross=Math.round((exit-entry)*spec.mult*qty*krwPerUsd*(side==="BUY"?1:-1));
+ const fee=1500*qty;
+ if(!Number.isSafeInteger(gross)||!Number.isSafeInteger(gross-fee))fail("PNL_OVERFLOW");
+ return gross-fee;
+}
+
 function ensure(){if(!ready)ready=(async()=>{await stocks.ensure();const c=await pool.connect();try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2033)");for(const q of DDL)await c.query(q);await consolidateLegacyPositions(c);await c.query("CREATE UNIQUE INDEX IF NOT EXISTS hf_futures_open_one_direction ON hf_futures_internal_positions(user_id,symbol,side) WHERE state='OPEN'");await c.query("COMMIT")}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}})().catch(e=>{ready=null;throw e});return ready}
 const send=(res,code,data)=>{res.writeHead(code,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify(data))};
 async function read(req){let length=0,s="";for await(const chunk of req){length+=chunk.length;if(length>4096)fail("INVALID_BODY");s+=chunk}try{return JSON.parse(s)}catch{fail("INVALID_JSON")}}
@@ -135,7 +151,7 @@ async function executeInTransaction(c,userId,o,q){
    delta=-fee;
   }else{
    const fx=1400; // Explicit fixed KRW/USD accounting rate until an audited live FX feed is supplied.
-   realized=calc.settlementPlan({symbol:o.symbol,side:pos.side,entry:Number(pos.entry_price),exit:price,qty:o.qty,krwPerUsd:fx}).netPnlKrw;
+   realized=consolidatedClosePnlKrw({symbol:o.symbol,side:pos.side,entry:Number(pos.entry_price),exit:price,qty:o.qty,krwPerUsd:fx});
    delta=realized;
   }
   if(!Number.isSafeInteger(balance+delta)||balance+delta<0)fail("INSUFFICIENT_SETTLEMENT_BALANCE");
