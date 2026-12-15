@@ -1,0 +1,97 @@
+/* HFM full-surface dark theme, loaded after legacy terminal/workspace CSS. */
+body.dark {
+ color-scheme:dark;
+ --navy:#0c1524;--primary:#82abff;--primary-dark:#a0bdff;--primary-light:#203657;
+ --bg:#0c1422;--surface:#152235;--surface2:#1b2b41;--border:#31445e;
+ --text:#edf3fe;--sub:#b3c2d9;--soft:#95a9c3;
+ --red:#ff6977;--blue:#84b4ff;--green:#61d6ab;--shadow:0 4px 22px #03091440;
+ background:var(--bg)!important;color:var(--text);
+}
+body.dark #platform,body.dark .shell{background:var(--bg)!important;color:var(--text)!important}
+body.dark #platform .global-header,body.dark #platform .sidebar,
+body.dark #platform .watchlist,body.dark #platform .panel,
+body.dark #platform .chart-header,body.dark #platform .panel-head,
+body.dark #platform .chart-utilities,body.dark #platform .chart-wrap,
+body.dark #platform .chart-legend,body.dark #platform .order-body,
+body.dark #platform .tabbar,body.dark #platform .orderbook-foot,
+body.dark #platform .filter-bar,body.dark #platform .account-overview-item,
+body.dark #platform .metric,body.dark #platform .hfm-account-status,
+body.dark #platform .hfm-stock-results,body.dark #platform .hfm-stock-results button,
+body.dark #platform .watch-btn,body.dark #platform .sidebar .nav-item,
+body.dark .modal,body.dark .auth-box{
+ background:var(--surface)!important;color:var(--text)!important;
+ border-color:var(--border)!important;box-shadow:none!important;
+}
+body.dark #platform .main-panel,body.dark #platform .chat-area,
+body.dark #platform .auth-side,body.dark .auth-wrap{background:var(--bg)!important}
+body.dark #platform .watch-group,body.dark #platform .watchlist-sub,
+body.dark #platform .book-head,body.dark #platform .book-middle,
+body.dark #platform .data-table th,body.dark #platform .data-table thead,
+body.dark #platform .order-info,body.dark #platform .quick-buttons button,
+body.dark #platform .field,body.dark #platform input,
+body.dark #platform select,body.dark #platform textarea,
+body.dark #platform .segment,body.dark #platform .segment button,
+body.dark #platform .chart-header .segment,
+body.dark #platform .page-head #symbol-select,
+body.dark #platform #watch-search,body.dark #platform .stock-catalog-pages button,
+body.dark #platform .hfm-stock-search input,
+body.dark #platform .watch-more,body.dark #platform .header-right .header-tool-btn,
+body.dark #platform .header-right .btn-quiet,
+body.dark #platform .hfm-fav,body.dark #platform .bubble,
+body.dark .form-stack label input:not([type=checkbox]){
+ background:var(--surface2)!important;color:var(--text)!important;border-color:var(--border)!important;
+}
+body.dark #platform .segment button.active,body.dark #platform .chart-header .segment button.active,
+body.dark #platform .order-fields .segment button.active,
+body.dark #platform .sidebar .nav-item.selected,
+body.dark #platform .watch-btn.selected{
+ background:#25426b!important;color:#e8f1ff!important;border-color:#4d79b9!important;
+}
+body.dark #platform .sidebar .nav-item:hover,body.dark #platform .watch-btn:hover,
+body.dark #platform .data-table tr:hover td,body.dark #platform .hfm-stock-results button:hover,
+body.dark #platform .header-right .header-tool-btn:hover{background:#233750!important;color:#edf4ff!important}
+body.dark #platform .data-table td,body.dark #platform .data-table th,
+body.dark #platform .tabbar,body.dark #platform .chart-legend,
+body.dark #platform .book-row,body.dark #platform .account-overview-item,
+body.dark #platform .settings-row,body.dark .modal-head{
+ border-color:var(--border)!important;color:var(--text)!important;
+}
+body.dark #platform .book-row.ask{background:#291e2c!important}
+body.dark #platform .book-row.bid{background:#172b42!important}
+body.dark #platform .chart-legend b,body.dark #platform .page-title,
+body.dark #platform .watchlist-head,body.dark #platform .table-symbol,
+body.dark #platform .account-overview-value,body.dark #platform .data-table td,
+body.dark #platform .header-user,body.dark #platform .header-brand,
+body.dark #platform .chart-title,body.dark #platform .panel-title{color:var(--text)!important}
+body.dark #platform .chart-legend span,body.dark #platform .label,
+body.dark #platform .metric-label,body.dark #platform .watch-btn small,
+body.dark #platform .page-head p,body.dark #platform .muted,
+body.dark #platform .header-clock,body.dark #platform .order-info>div,
+body.dark #platform .data-table th,body.dark #platform .watchlist-sub,
+body.dark #platform .watch-group{color:var(--sub)!important}
+body.dark #platform .hfm-market-chart-root,
+body.dark #platform .hfm-market-chart-canvas,
+body.dark #platform .hfm-market-chart-foot,
+body.dark #platform .hfm-market-chart-status{background:var(--surface)!important;color:var(--sub)!important;border-color:var(--border)!important}
+body.dark #platform .book-row .level-bar{opacity:.2!important}
+body.dark #platform .btn-outline,body.dark #platform .btn-quiet,
+body.dark #platform .btn:not(.btn-primary):not(.btn-buy):not(.btn-sell),
+body.dark .modal button:not(.btn-primary):not(.btn-buy):not(.btn-sell){
+ background:var(--surface2)!important;color:var(--text)!important;border-color:var(--border)!important;
+}
+body.dark #platform .btn-primary,body.dark #platform .btn-buy,body.dark #platform .btn-sell{color:#fff!important}
+body.dark #platform input::placeholder,body.dark #platform textarea::placeholder{color:#94a7c1!important;opacity:1}
+body.dark #platform input:focus-visible,body.dark #platform button:focus-visible,
+body.dark #platform select:focus-visible{outline:2px solid #80aaff!important;outline-offset:2px}
+body.dark .modal-overlay{background:#020817bf!important}
+body.dark .warning{background:#302a1d!important;color:#ffd797!important;border-color:#59452a!important}
+body.dark .pill{background:#28405e!important;color:#dbeaff!important}
+body.dark .pill.orange{background:#49331e!important;color:#ffcd85!important}
+body.dark .pill.green{background:#163e35!important;color:#8ce6bd!important}
+body.dark #platform .auth-feature{background:linear-gradient(145deg,#13233a,#1e3554)!important}
+body.dark .auth-feature,body.dark .auth-feature *{color:#eaf2ff!important}
+body.dark .auth-error{background:#4b2731!important;color:#ffc0cb!important}
+body.dark #platform .hfm-stock-logo img{background:#fff!important}
+body.dark{scrollbar-color:#425978 #101a2a}
+body.dark *{scrollbar-color:#425978 #101a2a}
+body:not(.dark){color-scheme:light}
