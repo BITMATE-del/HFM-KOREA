@@ -135,7 +135,7 @@ async function executeInTransaction(c,userId,o,q){
  const fill=!!q&&tradeable(o,q);
  if(o.action==="CLOSE"&&!fill)fail("REFERENCE_QUOTE_UNAVAILABLE");
  const id=crypto.randomUUID(),price=fill?quotePrice(o,q):null;
- const fee=fill?calc.feesFor(o.qty):0;
+ const fee=fill?(o.action==="CLOSE"?1500*o.qty:calc.feesFor(o.qty)):0;
  const status=fill?"FILLED":"HELD";
  const balance=Number(wallet.rows[0].futures_balance);
  if(!Number.isSafeInteger(balance))fail("INVALID_BALANCE");
