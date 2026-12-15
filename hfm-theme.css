@@ -95,3 +95,70 @@ body.dark #platform .hfm-stock-logo img{background:#fff!important}
 body.dark{scrollbar-color:#425978 #101a2a}
 body.dark *{scrollbar-color:#425978 #101a2a}
 body:not(.dark){color-scheme:light}
+
+
+/* Position table: readable figures and an always-visible management column.
+   Do not compress the table to fit a narrow trading workspace. */
+#platform .bottom-panel{min-width:0!important;max-width:100%!important}
+#platform #bottom-content.table-scroll{
+ display:block!important;width:100%!important;max-width:100%!important;
+ overflow-x:auto!important;overflow-y:auto!important;overscroll-behavior-x:contain;
+ scrollbar-width:thin;scrollbar-color:#8294ae transparent;
+}
+#platform #bottom-content .data-table{
+ width:max-content!important;min-width:100%!important;table-layout:auto!important;
+ border-collapse:separate!important;border-spacing:0!important;
+ font-variant-numeric:tabular-nums;
+}
+#platform #bottom-content .data-table th{
+ padding:13px 15px!important;font-size:12px!important;font-weight:750!important;
+ white-space:nowrap!important;vertical-align:middle!important;
+}
+#platform #bottom-content .data-table td{
+ padding:13px 15px!important;font-size:12px!important;line-height:1.5!important;
+ font-weight:550!important;white-space:nowrap!important;vertical-align:middle!important;
+}
+#platform #bottom-content .data-table td:first-child{
+ min-width:146px!important;font-weight:700!important;
+}
+#platform #bottom-content .data-table th:last-child,
+#platform #bottom-content .data-table td:last-child{
+ position:sticky!important;right:0!important;z-index:2!important;
+ min-width:166px!important;white-space:nowrap!important;
+ border-left:1px solid var(--border)!important;
+ box-shadow:-7px 0 12px -12px #0007!important;
+}
+#platform #bottom-content .data-table th:last-child{z-index:4!important}
+#platform #bottom-content .data-table td:last-child .btn{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ min-height:30px!important;padding:5px 9px!important;font-size:11px!important;
+ line-height:1.2!important;white-space:nowrap!important;
+}
+#platform #bottom-content .data-table td:last-child .btn+.btn{margin-left:5px!important}
+body.dark #platform #bottom-content .data-table th:last-child{
+ background:var(--surface2)!important;color:var(--sub)!important
+}
+body.dark #platform #bottom-content .data-table td:last-child{
+ background:var(--surface)!important;color:var(--text)!important
+}
+body.dark #platform #bottom-content .data-table tr:hover td:last-child{
+ background:#233750!important;
+}
+body:not(.dark) #platform #bottom-content .data-table th:last-child{background:#f7f9fc!important}
+body:not(.dark) #platform #bottom-content .data-table td:last-child{background:#fff!important}
+body:not(.dark) #platform #bottom-content .data-table tr:hover td:last-child{background:#f7faff!important}
+body.dark #platform #bottom-content .data-table td.gain,
+body.dark #platform #bottom-content .data-table td .gain,
+body.dark #platform #bottom-content .data-table td.positive,
+body.dark #platform #bottom-content .data-table td .positive{color:#ff7181!important}
+body.dark #platform #bottom-content .data-table td.loss,
+body.dark #platform #bottom-content .data-table td .loss,
+body.dark #platform #bottom-content .data-table td.negative,
+body.dark #platform #bottom-content .data-table td .negative{color:#85b5ff!important}
+@media(max-width:650px){
+ #platform #bottom-content .data-table th,
+ #platform #bottom-content .data-table td{padding:12px 10px!important;font-size:11.5px!important}
+ #platform #bottom-content .data-table th:last-child,
+ #platform #bottom-content .data-table td:last-child{min-width:145px!important}
+ #platform #bottom-content .data-table td:last-child .btn{font-size:10px!important;padding:6px!important}
+}
