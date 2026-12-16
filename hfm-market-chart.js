@@ -1,6 +1,40 @@
 "use strict";
 (function(global){
  const instances=new WeakMap();
+ const KST_DATE_TIME=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+ const KST_HOUR_MIN=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit",hour12:false});
+ const KST_DAY=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",month:"2-digit",day:"2-digit"});
+ function formatChartTime(time,kind){
+  // Unix timestamps remain UTC instants. Convert only axis/crosshair labels,
+  // never candle timestamps, otherwise live trade buckets and history diverge.
+  if(typeof time==="number"&&Number.isFinite(time)){
+   const date=new Date(time*1000);
+   if(kind==="day")return KST_DAY.format(date);
+   if(kind==="full")return KST_DATE_TIME.format(date);
+   return KST_HOUR_MIN.format(date);
+  }
+  if(typeof time==="string")return time;
+  if(time&&typeof time==="object"&&Number.isInteger(time.year)){
+   const date=String(time.year)+"-"+String(time.month).padStart(2,"0")+"-"+String(time.day).padStart(2,"0");
+   return kind==="day"?date.slice(5).replace("-","/"):date;
+  }
+  return String(time??"");
+ }
+ function kstTickMark(time,tickType){
+  // Lightweight Charts tick marks: 0 Year, 1 Month, 2 DayOfMonth,
+  // 3 Time, 4 TimeWithSeconds. Other/unknown types retain a full label.
+  if(typeof time==="number"){
+   if(tickType===3||tickType===4)return formatChartTime(time,"time");
+   if(tickType===2)return formatChartTime(time,"day");
+   if(tickType===1||tickType===0){
+    const p=KST_DATE_TIME.formatToParts(new Date(time*1000));
+    const find=t=>p.find(x=>x.type===t)?.value||"";
+    return tickType===0?find("year")+"년":find("month")+"월";
+   }
+  }
+  return formatChartTime(time,"day");
+ }
+
  const cache=new Map();
  function legend(el,text){
   let status=el.querySelector(".hfm-market-chart-status");
@@ -107,9 +141,9 @@
     layout:{background:{type:library.ColorType.Solid,color:dark?"#111827":"#ffffff"},textColor:dark?"#bdc9dd":"#8899b2",fontFamily:"Arial, 'Malgun Gothic', sans-serif",fontSize:11},
     grid:{vertLines:{color:dark?"#263248":"#f1f4f8"},horzLines:{color:dark?"#263248":"#f1f4f8"}},
     rightPriceScale:{borderVisible:false,scaleMargins:{top:.1,bottom:.22}},
-    timeScale:{borderVisible:false,timeVisible:tf!=="일봉",secondsVisible:false,barSpacing:8,rightOffset:5,fixLeftEdge:false},
+    timeScale:{borderVisible:false,timeVisible:tf!=="일봉",secondsVisible:false,barSpacing:8,rightOffset:5,fixLeftEdge:false,tickMarkFormatter:kstTickMark},
     crosshair:{mode:library.CrosshairMode.Normal,vertLine:{color:"#b2c2e4",labelBackgroundColor:"#3865ad"},horzLine:{color:"#b2c2e4",labelBackgroundColor:"#3865ad"}},
-    localization:{locale:"ko-KR"},
+    localization:{locale:"ko-KR",timeFormatter:time=>formatChartTime(time,tf==="일봉"?"day":"full")},
     handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
     handleScale:{mouseWheel:true,pinch:true}
    });
