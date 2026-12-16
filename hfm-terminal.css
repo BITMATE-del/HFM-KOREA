@@ -174,7 +174,7 @@ button,input,select,textarea{font-family:inherit!important}
 #platform .trading-layout{min-width:0!important;max-width:100%!important}
 #platform .trading-layout>.panel{min-width:0!important;max-width:100%!important}
 #platform .chart-wrap{overflow:hidden!important}
-#platform .chart-wrap canvas{display:block!important;width:100%!important;max-width:100%!important}
+#platform .chart-wrap > canvas{display:block!important;width:100%!important;max-width:100%!important}
 @media(max-width:1510px){#platform .shell{grid-template-columns:minmax(0,1fr) 215px!important}#platform .shell>.watchlist{width:215px!important;max-width:215px!important}#platform .shell>#sidebar.sidebar>.nav-item{padding:0 11px!important}}
 @media(max-width:1180px){#platform .shell{grid-template-columns:minmax(0,1fr)!important}#platform .shell>.watchlist{display:none!important}}
 @media(max-width:870px){#platform .shell{grid-template-rows:48px minmax(0,1fr)!important}#platform .shell>#sidebar.sidebar{height:48px!important;min-height:48px!important;max-height:48px!important;padding:0 6px!important}#platform .shell>#sidebar.sidebar>.nav-item{height:48px!important;min-height:48px!important;max-height:48px!important;padding:0 12px!important}}
