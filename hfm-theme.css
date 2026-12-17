@@ -395,3 +395,85 @@ body.dark #auth input[type=checkbox]{accent-color:#689ef2}
  #platform .hfm-market-chart,#platform .hfm-market-chart-canvas{height:310px!important;min-height:310px!important}
  #platform .chart-header .segment button{padding:0 6px!important;font-size:10px!important}
 }
+
+
+/* Dark-only readability patch. Do not alter the light palette or profit/loss semantics.
+   Overrides legacy fixed navy text in terminal and domestic-stock workspace. */
+body.dark #platform .account-overview-item>span,
+body.dark #platform .account-overview-item small,
+body.dark #platform .metric-label,
+body.dark #platform .metric-caption,
+body.dark #platform .symbol-code,
+body.dark #platform .hfm-selected-stock>span:last-child span,
+body.dark #platform .hfm-stock-result-identity small,
+body.dark #platform .hfm-stock-results button span,
+body.dark #platform .stock-search-empty,
+body.dark #platform .hfm-stock-info span,
+body.dark #platform .hfm-stock-note,
+body.dark #platform .hfm-stock-fav-row small,
+body.dark #platform .stock-catalog-pages,
+body.dark #platform .hfm-account-status,
+body.dark #platform .page-sub,
+body.dark #platform .trade-footer{
+ color:#b3c5df!important;
+}
+body.dark #platform .account-overview-item strong:not(.gain):not(.loss):not(.positive):not(.negative),
+body.dark #platform .account-overview-item strong:not(.gain):not(.loss):not(.positive):not(.negative) > span,
+body.dark #platform .metric-value:not(.gain):not(.loss):not(.positive):not(.negative),
+body.dark #platform .instrument-name,
+body.dark #platform .hfm-selected-stock strong,
+body.dark #platform .hfm-stock-result-identity strong,
+body.dark #platform .hfm-stock-info strong,
+body.dark #platform .hfm-stock-fav-row button,
+body.dark #platform .hfm-stock-results button,
+body.dark #platform .page-title,
+body.dark #platform .chart-header .panel-title,
+body.dark #platform .panel-title{
+ color:#edf4ff!important;
+}
+body.dark #platform .account-overview-item strong.gain,
+body.dark #platform .account-overview-item strong.positive,
+body.dark #platform .account-overview-item strong.gain > span,
+body.dark #platform .account-overview-item strong.positive > span,
+body.dark #platform .metric-value.gain,
+body.dark #platform .metric-value.positive{
+ color:#ff7181!important;
+}
+body.dark #platform .account-overview-item strong.loss,
+body.dark #platform .account-overview-item strong.negative,
+body.dark #platform .account-overview-item strong.loss > span,
+body.dark #platform .account-overview-item strong.negative > span,
+body.dark #platform .metric-value.loss,
+body.dark #platform .metric-value.negative{
+ color:#85b5ff!important;
+}
+body.dark #platform .hfm-stock-tabs{
+ border-bottom-color:var(--border)!important;
+}
+body.dark #platform .hfm-stock-tabs button,
+body.dark #platform .tabbar button,
+body.dark #platform .sidebar .nav-item:not(.selected){
+ color:#c2d0e7!important;
+}
+body.dark #platform .hfm-stock-tabs button.active,
+body.dark #platform .tabbar button.active{
+ color:#9fc6ff!important;
+ border-bottom-color:#8fb6ff!important;
+}
+body.dark #platform .hfm-stock-info>div,
+body.dark #platform .hfm-stock-fav-row,
+body.dark #platform .stock-catalog-pages,
+body.dark #platform .hfm-stock-results button{
+ border-color:var(--border)!important;
+}
+body.dark #platform .hfm-account-status button,
+body.dark #platform .stock-catalog-pages button{
+ background:var(--surface2)!important;
+ color:#dceaff!important;
+ border-color:var(--border)!important;
+}
+body.dark #platform .hfm-stock-search input,
+body.dark #platform .hfm-stock-search input::placeholder{
+ color:#dceaff!important;
+}
+body.dark #platform .hfm-stock-search input::placeholder{color:#a8bbd5!important}
