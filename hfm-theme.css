@@ -479,56 +479,78 @@ body.dark #platform .hfm-stock-search input::placeholder{
 body.dark #platform .hfm-stock-search input::placeholder{color:#a8bbd5!important}
 
 
-/* Chart toolbar stability: every action retains its readable width.
-   On narrow chart columns use horizontal scrolling rather than breaking words. */
+/* Chart toolbar: two defined rows, never shrink text into vertical glyphs.
+   Primary controls and status occupy row 1; date/history buttons occupy row 2.
+   Both light and dark share layout only; theme colors remain untouched. */
 #platform .chart-panel .chart-utilities{
- display:flex!important;flex-wrap:nowrap!important;
- align-items:center!important;justify-content:flex-start!important;
- gap:10px!important;box-sizing:border-box!important;width:100%!important;
- max-width:100%!important;min-width:0!important;
- height:auto!important;min-height:40px!important;
- padding:5px 12px!important;overflow-x:auto!important;overflow-y:hidden!important;
- scrollbar-width:thin;overscroll-behavior-x:contain;
- -webkit-overflow-scrolling:touch;
-}
-#platform .chart-panel .chart-utilities>*{
- flex:0 0 auto!important;min-width:max-content!important;
- max-width:none!important;white-space:nowrap!important;
- word-break:keep-all!important;overflow-wrap:normal!important;
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) max-content!important;
+ grid-auto-rows:minmax(34px,auto)!important;
+ align-items:center!important;
+ column-gap:12px!important;row-gap:4px!important;
+ box-sizing:border-box!important;
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ height:auto!important;min-height:42px!important;
+ padding:6px 11px!important;overflow:hidden!important;
 }
 #platform .chart-panel .chart-toolbar-primary{
- display:inline-flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
- align-items:center!important;gap:7px!important;
- width:max-content!important;min-width:max-content!important;flex:0 0 auto!important;
- white-space:nowrap!important;word-break:keep-all!important;
+ grid-column:1!important;grid-row:1!important;
+ display:flex!important;align-items:center!important;flex-flow:row nowrap!important;
+ min-width:0!important;width:100%!important;max-width:100%!important;
+ gap:7px!important;overflow-x:auto!important;overflow-y:hidden!important;
+ scrollbar-width:none!important;overscroll-behavior-x:contain!important;
 }
-#platform .chart-panel .chart-toolbar-primary>*,
-#platform .chart-panel .chart-utilities>button,
-#platform .chart-panel .chart-utilities>label,
-#platform .chart-panel .chart-utilities .chart-status{
- display:inline-flex!important;align-items:center!important;justify-content:center;
+#platform .chart-panel .chart-toolbar-primary>*{
  flex:0 0 auto!important;min-width:max-content!important;
- max-width:none!important;white-space:nowrap!important;
- word-break:keep-all!important;overflow-wrap:normal!important;
- line-height:1.4!important;
+ white-space:nowrap!important;word-break:keep-all!important;
+ overflow-wrap:normal!important;
 }
-#platform .chart-panel .chart-utilities button{
- height:auto!important;min-height:31px!important;padding:5px 10px!important;
+#platform .chart-panel .chart-utilities .chart-status{
+ grid-column:2!important;grid-row:1!important;align-self:center!important;
+ margin:0!important;min-width:max-content!important;
+ white-space:nowrap!important;word-break:keep-all!important;
+ font-size:10px!important;
 }
-#platform .chart-panel .chart-utilities label{gap:6px!important}
-#platform .chart-panel .chart-utilities input[type=date]{
- width:135px!important;max-width:135px!important;min-width:135px!important;
- flex:0 0 135px!important;white-space:nowrap!important;
+#platform .chart-panel .chart-history-actions{
+ grid-column:1/-1!important;grid-row:2!important;
+ display:flex!important;flex-flow:row nowrap!important;
+ align-items:center!important;justify-content:flex-start!important;gap:9px!important;
+ box-sizing:border-box!important;width:100%!important;min-width:0!important;
+ overflow-x:auto!important;overflow-y:hidden!important;
+ scrollbar-width:thin!important;-webkit-overflow-scrolling:touch;
+ overscroll-behavior-x:contain!important;
+ padding:2px 0 4px!important;
 }
-#platform .chart-panel .chart-utilities .chart-tool-divider{
+#platform .chart-panel .chart-history-actions>*{
+ flex:0 0 auto!important;min-width:max-content!important;
+ width:auto!important;max-width:none!important;
+ white-space:nowrap!important;word-break:keep-all!important;
+ overflow-wrap:normal!important;line-height:1.4!important;
+}
+#platform .chart-panel .chart-history-actions label{
+ display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+ gap:6px!important;
+}
+#platform .chart-panel .chart-history-actions input[type=date]{
+ flex:0 0 134px!important;min-width:134px!important;
+ width:134px!important;max-width:134px!important;
+ height:30px!important;box-sizing:border-box!important;
+}
+#platform .chart-panel .chart-history-actions button,
+#platform .chart-panel .chart-toolbar-primary button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ flex:0 0 auto!important;min-width:max-content!important;
+ min-height:30px!important;padding:5px 11px!important;
+ white-space:nowrap!important;word-break:keep-all!important;
+ overflow-wrap:normal!important;
+}
+#platform .chart-panel .chart-toolbar-primary .chart-tool-divider{
  display:inline-block!important;flex:0 0 1px!important;
- min-width:1px!important;width:1px!important;height:13px!important;
+ width:1px!important;min-width:1px!important;height:13px!important;
  background:var(--border)!important;
 }
-#platform .chart-panel .chart-utilities .chart-status{margin-left:0!important}
 @media(max-width:870px){
- #platform .chart-panel .chart-utilities{
-  padding:6px 10px!important;gap:8px!important;min-height:43px!important;
- }
- #platform .chart-panel .chart-toolbar-primary{gap:6px!important}
+ #platform .chart-panel .chart-utilities{gap:3px 7px!important;padding:6px 9px!important}
+ #platform .chart-panel .chart-toolbar-primary{gap:5px!important}
+ #platform .chart-panel .chart-history-actions{gap:7px!important}
 }
