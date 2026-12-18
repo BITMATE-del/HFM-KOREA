@@ -53,6 +53,20 @@
   }
   return [...map.values()].sort((a,b)=>String(a.time).localeCompare(String(b.time))).slice(-25000);
  }
+ // Detect corrections to earlier candles, not just the last candle.
+ // Otherwise a provider refresh can replace a partial bar while the chart stays stale.
+ function barFingerprint(data,end=data.length){
+  let hash=2166136261;
+  for(let i=0;i<end;i++){
+   const b=data[i],t=typeof b.time==="number"?b.time:Date.parse(b.time)/1000||0;
+   for(const n of [t,b.open,b.high,b.low,b.close,b.vol]){
+    const scaled=Math.round(n*10000);
+    hash=Math.imul(hash^(scaled|0),16777619)>>>0;
+    hash=Math.imul(hash^((scaled/4294967296)|0),16777619)>>>0;
+   }
+  }
+  return hash;
+ }
  function average(data,n){
   let sum=0;
   return data.map((bar,i)=>{
@@ -90,13 +104,14 @@
   const data=barsFor(series,stock);
   const options=indicatorSettings(indicators);
   const key=[symbol,tf,dark?"dark":"light",source,JSON.stringify(options)].join("|");
-  const signature=[data.length,data[0]?.time,data.at(-1)?.time,data.at(-1)?.open,data.at(-1)?.high,data.at(-1)?.low,data.at(-1)?.close,data.at(-1)?.vol].join("|");
+  const allHash=barFingerprint(data),prefixHash=barFingerprint(data,Math.max(0,data.length-1));
+  const signature=[data.length,allHash,data[0]?.time,data.at(-1)?.time].join("|");
   const old=instances.get(el);
   if(old?.key===key && old?.signature===signature)return;
   // Incremental live candle updates avoid rebuilding thousands of history bars every second.
   if(old?.key===key && data.length && old.firstTime===data[0].time &&
     (data.length===old.count||data.length===old.count+1) &&
-    (data.length===old.count?old.lastTime===data.at(-1).time:old.lastTime===data.at(-2).time)){
+    (data.length===old.count?old.lastTime===data.at(-1).time&&old.prefixHash===prefixHash:old.lastTime===data.at(-2).time&&old.allHash===prefixHash)){
    const last=data.at(-1),scale=old.chart.timeScale(),range=scale.getVisibleLogicalRange();
    const atRight=!range||range.to>=old.count-12;
    old.candles.update({time:last.time,open:last.open,high:last.high,low:last.low,close:last.close});
@@ -106,7 +121,7 @@
     old.lines[i].update({time:last.time,value:averageValue});
    }
    applyLastBand(old.bands,data);
-   old.signature=signature;old.count=data.length;old.firstTime=data[0].time;old.lastTime=data.at(-1).time;old.lastTime=last.time;
+   old.signature=signature;old.count=data.length;old.allHash=allHash;old.prefixHash=prefixHash;old.firstTime=data[0].time;old.lastTime=data.at(-1).time;old.lastTime=last.time;
    if(atRight)scale.scrollToRealTime();
    return;
   }
@@ -118,7 +133,7 @@
    old.volume.setData(data.map(x=>({time:x.time,value:x.vol,color:x.close>=x.open?"#ed768a":"#6d91e6"})));
    for(const [i,period] of [5,20,60].entries())old.lines[i].setData(average(data,period));
    if(old.bands?.length){const b=bollingerFor(data);for(const [key,line] of [["upper",old.bands[0]],["middle",old.bands[1]],["lower",old.bands[2]]])line.setData(b.map(v=>({time:v.time,value:v[key]})))}
-   old.signature=signature;old.count=data.length;
+   old.signature=signature;old.count=data.length;old.allHash=allHash;old.prefixHash=prefixHash;
    if(atRight)scale.scrollToRealTime();
    else if(range)scale.setVisibleLogicalRange(range);
    return;
@@ -175,7 +190,7 @@
     chart.applyOptions({width:Math.max(260,target.clientWidth),height:Math.max(290,target.clientHeight)});
    });
    observer.observe(target);
-   instances.set(el,{chart,observer,key,signature,count:data.length,firstTime:data[0].time,lastTime:data.at(-1).time,candles,volume:vol,lines,bands});
+   instances.set(el,{chart,observer,key,signature,allHash,prefixHash,count:data.length,firstTime:data[0].time,lastTime:data.at(-1).time,candles,volume:vol,lines,bands});
   }catch(err){
    chart?.remove();
    console.warn("HFM_CHART_RENDER_FAILED",String(err?.message||"unavailable").slice(0,70));
