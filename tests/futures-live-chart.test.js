@@ -44,3 +44,15 @@ test("live chart never changes existing order engine or passes through stale sou
  assert.match(html,/if\(d\.delayed\|\|d\.ageSeconds===null\|\|d\.ageSeconds>15\)return/);
  assert.match(chart,/data\.at\(-1\)\?\.high,data\.at\(-1\)\?\.low/);
 });
+
+test("futures chart toolbar keeps history actions grouped and rejects sparse sampled bars",()=>{
+ const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../hfm-theme.css"),"utf8");
+ assert.match(html,/class="chart-history-actions"/);
+ assert.match(html,/class="chart-status"><i><\/i>차트 활성<\/span>\$\{futures\?/);
+ assert.match(html,/if\(base\.candles\.at\(-1\)\?\.livePartial!==true\)return/);
+ assert.match(html,/bar\.time>providerLast/);
+ assert.match(css,/chart-history-actions/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) max-content/);
+ assert.match(css,/white-space:nowrap!important/);
+});
