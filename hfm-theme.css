@@ -477,3 +477,58 @@ body.dark #platform .hfm-stock-search input::placeholder{
  color:#dceaff!important;
 }
 body.dark #platform .hfm-stock-search input::placeholder{color:#a8bbd5!important}
+
+
+/* Chart toolbar stability: every action retains its readable width.
+   On narrow chart columns use horizontal scrolling rather than breaking words. */
+#platform .chart-panel .chart-utilities{
+ display:flex!important;flex-wrap:nowrap!important;
+ align-items:center!important;justify-content:flex-start!important;
+ gap:10px!important;box-sizing:border-box!important;width:100%!important;
+ max-width:100%!important;min-width:0!important;
+ height:auto!important;min-height:40px!important;
+ padding:5px 12px!important;overflow-x:auto!important;overflow-y:hidden!important;
+ scrollbar-width:thin;overscroll-behavior-x:contain;
+ -webkit-overflow-scrolling:touch;
+}
+#platform .chart-panel .chart-utilities>*{
+ flex:0 0 auto!important;min-width:max-content!important;
+ max-width:none!important;white-space:nowrap!important;
+ word-break:keep-all!important;overflow-wrap:normal!important;
+}
+#platform .chart-panel .chart-toolbar-primary{
+ display:inline-flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+ align-items:center!important;gap:7px!important;
+ width:max-content!important;min-width:max-content!important;flex:0 0 auto!important;
+ white-space:nowrap!important;word-break:keep-all!important;
+}
+#platform .chart-panel .chart-toolbar-primary>*,
+#platform .chart-panel .chart-utilities>button,
+#platform .chart-panel .chart-utilities>label,
+#platform .chart-panel .chart-utilities .chart-status{
+ display:inline-flex!important;align-items:center!important;justify-content:center;
+ flex:0 0 auto!important;min-width:max-content!important;
+ max-width:none!important;white-space:nowrap!important;
+ word-break:keep-all!important;overflow-wrap:normal!important;
+ line-height:1.4!important;
+}
+#platform .chart-panel .chart-utilities button{
+ height:auto!important;min-height:31px!important;padding:5px 10px!important;
+}
+#platform .chart-panel .chart-utilities label{gap:6px!important}
+#platform .chart-panel .chart-utilities input[type=date]{
+ width:135px!important;max-width:135px!important;min-width:135px!important;
+ flex:0 0 135px!important;white-space:nowrap!important;
+}
+#platform .chart-panel .chart-utilities .chart-tool-divider{
+ display:inline-block!important;flex:0 0 1px!important;
+ min-width:1px!important;width:1px!important;height:13px!important;
+ background:var(--border)!important;
+}
+#platform .chart-panel .chart-utilities .chart-status{margin-left:0!important}
+@media(max-width:870px){
+ #platform .chart-panel .chart-utilities{
+  padding:6px 10px!important;gap:8px!important;min-height:43px!important;
+ }
+ #platform .chart-panel .chart-toolbar-primary{gap:6px!important}
+}
