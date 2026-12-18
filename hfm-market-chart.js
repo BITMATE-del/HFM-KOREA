@@ -105,7 +105,7 @@
   const options=indicatorSettings(indicators);
   const key=[symbol,tf,dark?"dark":"light",source,JSON.stringify(options)].join("|");
   const allHash=barFingerprint(data),prefixHash=barFingerprint(data,Math.max(0,data.length-1));
-  const signature=[data.length,allHash,data[0]?.time,data.at(-1)?.time].join("|");
+  const signature=[data.length,allHash,data[0]?.time,data.at(-1)?.time,data.at(-1)?.open,data.at(-1)?.high,data.at(-1)?.low,data.at(-1)?.close,data.at(-1)?.vol].join("|");
   const old=instances.get(el);
   if(old?.key===key && old?.signature===signature)return;
   // Incremental live candle updates avoid rebuilding thousands of history bars every second.
