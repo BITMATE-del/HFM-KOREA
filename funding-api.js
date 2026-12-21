@@ -15,7 +15,53 @@ function json(res,status,body){res.writeHead(status,{"Content-Type":"application
 async function read(req){let size=0;const bufs=[];for await(const p of req){size+=p.length;if(size>8000)throw Error("BODY_TOO_LARGE");bufs.push(p)}try{const a=JSON.parse(Buffer.concat(bufs).toString());if(!a||Array.isArray(a)||typeof a!=="object")throw Error();return a}catch{throw Error("INVALID_JSON")}}
 const fields="id,user_id,kind,account,amount,status,reviewed_by,reviewed_at,review_note,created_at";
 function serialize(row){return {id:String(row.id),kind:row.kind,account:row.account,amount:String(row.amount),status:row.status,reviewNote:row.review_note,createdAt:row.created_at,reviewedAt:row.reviewed_at}}
-async function wallet(c,user){await c.query("INSERT INTO hf_wallets(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[user]);return (await c.query("SELECT futures_balance,stocks_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[user])).rows[0]}
+// Repair only verifiable missing wallet rows. Never erase or silently zero
+// accounts with historical orders, positions, approved deposits or ledger entries.
+async function wallet(c,user){
+ const current=await c.query("SELECT futures_balance,stocks_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[user]);
+ if(current.rowCount)return current.rows[0];
+ const history=await c.query("SELECT DISTINCT ON (account) account,balance_after,id FROM hf_wallet_ledger WHERE user_id=$1 ORDER BY account,id DESC",[user]);
+ // If the wallet row has disappeared, its latest immutable ledger balance is
+ // authoritative. Without ledger evidence, only a genuinely unused account is safe.
+ const balances={FUTURES:0n,STOCKS:0n};
+ for(const x of history.rows){
+  if(!(x.account in balances))throw Error("WALLET_RECOVERY_REQUIRED");
+  const amount=BigInt(x.balance_after);
+  if(amount<0n||amount>1000000000000n)throw Error("WALLET_RECOVERY_REQUIRED");
+  balances[x.account]=amount;
+ }
+ const approved=await c.query("SELECT account,COUNT(*)::int AS cnt FROM hf_funding_requests WHERE user_id=$1 AND status='APPROVED' GROUP BY account",[user]);
+ for(const x of approved.rows){
+  if(!history.rows.some(h=>h.account===x.account))throw Error("WALLET_RECOVERY_REQUIRED");
+ }
+ const tableChecks=[
+  ["hf_futures_internal_orders","FUTURES"],
+  ["hf_futures_internal_positions","FUTURES"],
+  ["hf_orders",null],["hf_positions",null],
+  ["hf_stock_internal_orders","STOCKS"],
+  ["hf_stock_positions",null],
+  ["hf_admin_adjustments",null]
+ ];
+ for(const [table,account] of tableChecks){
+  const exists=await c.query("SELECT to_regclass($1) AS rel",["public."+table]);
+  if(!exists.rows[0]?.rel)continue;
+  const columns=await c.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",[table]);
+  if(!columns.rows.some(x=>x.column_name==="user_id"))continue;
+  const used=await c.query("SELECT 1 FROM "+table+" WHERE user_id=$1 LIMIT 1",[user]);
+  if(used.rowCount&&!history.rowCount)throw Error("WALLET_RECOVERY_REQUIRED");
+  if(used.rowCount&&account&&!history.rows.some(h=>h.account===account))
+   throw Error("WALLET_RECOVERY_REQUIRED");
+ }
+ const created=await c.query("INSERT INTO hf_wallets(user_id,futures_balance,stocks_balance) VALUES($1,$2,$3) ON CONFLICT(user_id) DO NOTHING RETURNING user_id",
+  [user,String(balances.FUTURES),String(balances.STOCKS)]);
+ if(created.rowCount){
+  await c.query("INSERT INTO hf_audit(actor_id,action,target,detail) VALUES($1,$2,$3,$4::jsonb)",
+   [user,history.rowCount?"WALLET_RECONSTRUCTED_FROM_LEDGER":"WALLET_INITIALIZED",String(user),JSON.stringify({futuresBalance:String(balances.FUTURES),stocksBalance:String(balances.STOCKS),ledgerIds:history.rows.map(x=>String(x.id)),reason:history.rowCount?"MISSING_WALLET_LEDGER_RECOVERY":"NO_PREVIOUS_ACTIVITY"})]);
+ }
+ const result=await c.query("SELECT futures_balance,stocks_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[user]);
+ if(!result.rowCount)throw Error("WALLET_RECOVERY_REQUIRED");
+ return result.rows[0];
+}
 async function append(c,id,request,account,delta){
  const col=account==="FUTURES"?"futures_balance":"stocks_balance";
  const upd=await c.query("UPDATE hf_wallets SET "+col+"="+col+"+$1,updated_at=NOW() WHERE user_id=$2 AND "+col+"+$1>=0 RETURNING "+col+" AS balance",[String(delta),id]);
@@ -36,8 +82,14 @@ async function route(req,res,url){
    if(flag.rows[0]?.funding_blocked){json(res,403,{error:"FUNDING_RESTRICTED"});return true}
   }
   if(p==="/api/wallet/status"&&req.method==="GET"){
-   await pool.query("INSERT INTO hf_wallets(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING",[u.id]);
-   const r=(await pool.query("SELECT futures_balance,stocks_balance,updated_at FROM hf_wallets WHERE user_id=$1",[u.id])).rows[0];
+   const c=await pool.connect();
+   let r;
+   try{
+    await c.query("BEGIN");
+    await wallet(c,u.id);
+    r=(await c.query("SELECT futures_balance,stocks_balance,updated_at FROM hf_wallets WHERE user_id=$1",[u.id])).rows[0];
+    await c.query("COMMIT");
+   }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
    const pending=await pool.query("SELECT account,COALESCE(SUM(amount),0)::bigint AS amount FROM hf_funding_requests WHERE user_id=$1 AND kind='WITHDRAW' AND status='PENDING' GROUP BY account",[u.id]);
    return json(res,200,{futuresBalance:String(r.futures_balance),stocksBalance:String(r.stocks_balance),pendingWithdrawals:Object.fromEntries(pending.rows.map(x=>[x.account,String(x.amount)])),updatedAt:r.updated_at}),true;
   }
@@ -102,7 +154,7 @@ async function route(req,res,url){
   json(res,404,{error:"NOT_FOUND"});return true;
  }catch(e){
   console.error("FUNDING_API_ERROR",String(e.message).slice(0,80));
-  json(res,["BODY_TOO_LARGE","INVALID_JSON"].includes(e.message)?400:503,{error:["BODY_TOO_LARGE","INVALID_JSON"].includes(e.message)?e.message:"SERVICE_UNAVAILABLE"});return true;
+  json(res,["BODY_TOO_LARGE","INVALID_JSON"].includes(e.message)?400:e.message==="WALLET_RECOVERY_REQUIRED"?409:503,{error:["BODY_TOO_LARGE","INVALID_JSON","WALLET_RECOVERY_REQUIRED"].includes(e.message)?e.message:"SERVICE_UNAVAILABLE"});return true;
  }
 }
-module.exports={route,ensure};
+module.exports={route,ensure,wallet};
