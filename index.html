@@ -557,7 +557,7 @@ async function submitServerOrder(side){
     toast(result.duplicate?'이미 접수된 주문입니다.':result.order?.status==='FILLED'?'주문이 체결됐습니다.':'지정가 주문이 접수됐습니다.');
     syncTradingState();
    }catch(e){
-    const errors={REFERENCE_QUOTE_STALE:'현재 시세 갱신을 확인할 수 없습니다.',REFERENCE_QUOTE_UNAVAILABLE:'현재 체결 가능한 시세가 없습니다.',INSUFFICIENT_MARGIN:'주문 가능 증거금이 부족합니다.',FUTURES_TRADING_RESTRICTED:'거래가 제한된 계정입니다.',MEMBER_NOT_ACTIVE:'현재 주문이 제한된 계정입니다.',INVALID_TICK_PRICE:'호가 단위를 확인해 주세요.',INSUFFICIENT_SETTLEMENT_BALANCE:'잔고가 부족합니다.'};
+    const errors={REFERENCE_QUOTE_STALE:'현재 시세 갱신을 확인할 수 없습니다.',REFERENCE_QUOTE_UNAVAILABLE:'현재 체결 가능한 시세가 없습니다.',INSUFFICIENT_MARGIN:'주문 가능 증거금이 부족합니다.',FUTURES_TRADING_RESTRICTED:'거래가 제한된 계정입니다.',MEMBER_NOT_ACTIVE:'현재 주문이 제한된 계정입니다.',INVALID_TICK_PRICE:'호가 단위를 확인해 주세요.',INSUFFICIENT_SETTLEMENT_BALANCE:'잔고가 부족합니다.',WALLET_RECOVERY_REQUIRED:'과거 거래기록이 있는 지갑이 누락되어 자산 복구 확인이 필요합니다. 관리자에게 문의해 주세요.'};
     toast(errors[e.message]||'주문 실패: '+e.message);
    }
   },{trade:true,side,confirmText:side==='BUY'?'매수 주문':'매도 주문'});return;
@@ -806,7 +806,7 @@ function addToFuturesPosition(id){
     REFERENCE_QUOTE_UNAVAILABLE:'현재 체결 가능한 시세가 없습니다.',
     FUTURES_TRADING_RESTRICTED:'해외선물 거래가 제한된 계정입니다.',
     INSUFFICIENT_SETTLEMENT_BALANCE:'계좌 잔고가 부족합니다.',
-    POSITION_QTY_LIMIT:'합산 계약수가 최대 허용 수량을 초과했습니다.'};
+    POSITION_QTY_LIMIT:'합산 계약수가 최대 허용 수량을 초과했습니다.',WALLET_RECOVERY_REQUIRED:'지갑 원장 복구 확인이 필요합니다. 관리자에게 문의해 주세요.'};
    toast(errors[e.message]||'추가 주문 실패: '+e.message);
   }
  },{trade:true,side:p.side,confirmText:direction+' 주문',
@@ -832,7 +832,7 @@ function closePosition(id){if(appState.user){const p=data.positions.find(x=>Stri
   '<div><span>청산 수수료</span><b class="mono">'+money(fees(p.symbol,p.qty))+'</b></div></div></div>';
  confirmModal('포지션 청산',closeBody,async()=>{
   try{const result=await apiCall('/api/futures/internal/order','POST',{action:'CLOSE',symbol:p.symbol,side:closeSide,qty:p.qty,type:'MARKET',positionId:p.id,requestKey});toast(result.duplicate?'이미 처리된 주문입니다.':'청산이 완료됐습니다.');syncTradingState()}
-  catch(e){toast(({REFERENCE_QUOTE_STALE:'시세 갱신을 확인할 수 없습니다.',POSITION_NOT_OPEN:'이미 청산된 포지션입니다.',INSUFFICIENT_SETTLEMENT_BALANCE:'청산 정산 잔고가 부족합니다.'})[e.message]||'청산 실패: '+e.message)}
+  catch(e){toast(({REFERENCE_QUOTE_STALE:'시세 갱신을 확인할 수 없습니다.',POSITION_NOT_OPEN:'이미 청산된 포지션입니다.',INSUFFICIENT_SETTLEMENT_BALANCE:'청산 정산 잔고가 부족합니다.',WALLET_RECOVERY_REQUIRED:'지갑 원장 확인이 필요합니다. 관리자에게 문의해 주세요.'})[e.message]||'청산 실패: '+e.message)}
  },{trade:true,side:closeSide,confirmText:'청산하기'});return}const p=data.positions.find(x=>x.id===id);if(!p){toast('포지션이 존재하지 않습니다.');return}const s=getSym(p.symbol);confirmModal(s.kind==='stocks'?'보유주식 매도':'포지션 청산',`<p>${name(s)} · ${p.qty}${s.kind==='stocks'?'주':'계약'}</p><p>현재 시뮬레이션 가격 <strong>${shownPrice(price(p.symbol),s)}</strong></p>`,()=>{const px=price(p.symbol);const gross=(px-p.entry)*(p.side==='BUY'?1:-1)*p.qty*s.mult*(s.kind==='stocks'?1:1400);const fee=fees(p.symbol,p.qty);const pnl=gross-fee;if(s.kind==='stocks')data.stockCash+=px*p.qty-fee;else data.cash+=pnl;data.positions=data.positions.filter(x=>x.id!==id);data.transactions.push({id:++data.seq,type:'trade',kind:s.kind,symbol:s.id,amount:pnl,pnl,at:now()});data.transactions.push({id:++data.seq,type:'fee',kind:s.kind,symbol:s.id,amount:-fee,at:now()});save();render();toast('포지션이 청산되었습니다.')})}
 function confirmModal(title,body,action,options={}){const trade=options.trade===true;$('#modal-root').innerHTML=`<div class="modal-cover" id="cover"><div class="modal ${trade?'trade-confirm-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head" id="modal-title">${title}<button class="icon-btn" id="modal-x" aria-label="닫기">×</button></div><div class="modal-body">${body}</div><div class="modal-actions"><button class="btn" id="modal-cancel">취소</button><button class="btn btn-primary ${trade?(options.side==='BUY'?'trade-ok-buy':'trade-ok-sell'):''}" id="modal-ok">${trade?(options.confirmText||'주문하기'):'확인'}</button></div></div></div>`;const shut=()=>$('#modal-root').innerHTML='';$('#modal-x').onclick=shut;$('#modal-cancel').onclick=shut;$('#modal-ok').onclick=()=>{if(options.beforeConfirm&&options.beforeConfirm()===false)return;shut();action()};$('#cover').onclick=e=>{if(e.target.id==='cover')shut()}}
 
