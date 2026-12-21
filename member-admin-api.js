@@ -100,12 +100,14 @@ async function route(req,res,url){
   const positionsMatch=p.match(/^\/api\/admin\/member-tools\/(\d+)\/positions$/);
   if(positionsMatch&&m==="GET"){
    const memberId=positionsMatch[1];
-   const [pos,corrections]=await Promise.all([
+   const [pos,corrections,closed]=await Promise.all([
     pool.query("SELECT p.id,p.symbol,p.side,p.qty,p.entry_price,p.margin_krw,p.opened_at,p.state FROM hf_futures_internal_positions p JOIN hf_users u ON u.id=p.user_id AND u.role='MEMBER' WHERE p.user_id=$1 AND p.state='OPEN' ORDER BY p.opened_at DESC LIMIT 100",[memberId]),
-    pool.query("SELECT c.id,c.position_id,c.old_entry,c.new_entry,c.reason,c.evidence_ref,c.created_at,u.username AS admin_username FROM hf_futures_entry_corrections c JOIN hf_users u ON u.id=c.actor_id WHERE c.user_id=$1 ORDER BY c.id DESC LIMIT 50",[memberId])
+    pool.query("SELECT c.id,c.position_id,c.old_entry,c.new_entry,c.reason,c.evidence_ref,c.created_at,u.username AS admin_username FROM hf_futures_entry_corrections c JOIN hf_users u ON u.id=c.actor_id WHERE c.user_id=$1 ORDER BY c.id DESC LIMIT 50",[memberId]),
+    pool.query("SELECT p.id,p.symbol,p.side,p.qty,p.entry_price,p.closed_at,p.close_order_id,o.fill_price,o.realized_pnl_krw,o.fee_krw,o.quote_at,l.delta,l.balance_after,a.detail AS liquidation_detail FROM hf_futures_internal_positions p LEFT JOIN hf_futures_internal_orders o ON o.id=p.close_order_id LEFT JOIN hf_wallet_ledger l ON l.futures_order_id=p.close_order_id LEFT JOIN hf_audit a ON a.target=p.close_order_id::text AND a.action='FUTURES_AUTO_LIQUIDATION' WHERE p.user_id=$1 AND p.state='CLOSED' ORDER BY p.closed_at DESC LIMIT 40",[memberId])
    ]);
    return json(res,200,{positions:pos.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:Number(x.qty),entry:Number(x.entry_price),marginKrw:String(x.margin_krw),openedAt:x.opened_at,state:x.state})),
-    corrections:corrections.rows.map(x=>({id:String(x.id),positionId:x.position_id,oldEntry:Number(x.old_entry),newEntry:Number(x.new_entry),reason:x.reason,evidenceRef:x.evidence_ref,createdAt:x.created_at,admin:x.admin_username}))}),true;
+    corrections:corrections.rows.map(x=>({id:String(x.id),positionId:x.position_id,oldEntry:Number(x.old_entry),newEntry:Number(x.new_entry),reason:x.reason,evidenceRef:x.evidence_ref,createdAt:x.created_at,admin:x.admin_username})),
+    closed:closed.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:Number(x.qty),entry:Number(x.entry_price),exit:x.fill_price===null?null:Number(x.fill_price),realizedPnlKrw:x.realized_pnl_krw===null?null:String(x.realized_pnl_krw),feeKrw:x.fee_krw===null?null:String(x.fee_krw),chargedKrw:x.delta===null?null:String(x.delta),balanceAfter:x.balance_after===null?null:String(x.balance_after),closedAt:x.closed_at,quoteAt:x.quote_at,autoLiquidated:!!x.liquidation_detail,liquidationDetail:x.liquidation_detail||null}))}),true;
   }
   const idMatch=p.match(/^\/api\/admin\/member-tools\/(\d+)(?:\/(edit|restrictions|balance|adjustments))?$/);
   if(!idMatch)return json(res,404,{error:"NOT_FOUND"}),true;
