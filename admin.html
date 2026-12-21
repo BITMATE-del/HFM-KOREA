@@ -112,13 +112,16 @@
 
   try{
    var positionData=await api("/api/admin/member-tools/"+id+"/positions");
-   var positions=positionData.positions||[],corrections=positionData.corrections||[];
+   var positions=positionData.positions||[],corrections=positionData.corrections||[],closed=positionData.closed||[];
    $("member-futures-positions").innerHTML=
     (positions.length?'<div class="scroll"><table><thead><tr><th>종목</th><th>방향</th><th>수량</th><th>현재 평균가</th><th>관리</th></tr></thead><tbody>'+
      positions.map(y=>'<tr><td>'+esc(y.symbol)+'</td><td>'+(y.side==="BUY"?"매수":"매도")+'</td><td>'+Number(y.qty).toLocaleString()+'</td><td>'+Number(y.entry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td><button type="button" data-entry-position="'+esc(y.id)+'">평균 진입가 정정</button></td></tr>').join("")+'</tbody></table></div>':'<p class="muted">현재 열린 해외선물 포지션이 없습니다. 과거 거래 복구는 체결 내역 및 지갑 원장 확인이 필요합니다.</p>')+
     '<h3 style="margin-top:24px">평균 진입가 정정 이력</h3>'+
     (corrections.length?'<div class="scroll"><table><thead><tr><th>일시</th><th>종목</th><th>변경 전</th><th>변경 후</th><th>관리자</th><th>근거</th><th>사유</th></tr></thead><tbody>'+
-     corrections.map(y=>'<tr><td>'+stamp(y.createdAt)+'</td><td>'+esc((positions.find(x=>x.id===y.positionId)||{}).symbol||"—")+'</td><td>'+Number(y.oldEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+Number(y.newEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+esc(y.admin)+'</td><td>'+esc(y.evidenceRef)+'</td><td>'+esc(y.reason)+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">정정 이력이 없습니다.</p>');
+     corrections.map(y=>'<tr><td>'+stamp(y.createdAt)+'</td><td>'+esc((positions.find(x=>x.id===y.positionId)||{}).symbol||"—")+'</td><td>'+Number(y.oldEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+Number(y.newEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+esc(y.admin)+'</td><td>'+esc(y.evidenceRef)+'</td><td>'+esc(y.reason)+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">정정 이력이 없습니다.</p>')+
+    '<h3 style="margin-top:24px">최근 종료된 거래·자동청산 확인</h3><p class="muted">잔액 소실 신고 시 아래 청산 기록과 지갑 원장을 대조해 주세요. 종료된 거래는 평균가 변경으로 복구되지 않습니다.</p>'+
+    (closed.length?'<div class="scroll"><table><thead><tr><th>종료일시</th><th>종목</th><th>방향</th><th>수량</th><th>기록상 진입가</th><th>청산가</th><th>청산 구분</th><th>손익(원)</th><th>지갑 원장 반영액(원)</th><th>청산 후 잔액(원)</th></tr></thead><tbody>'+
+     closed.map(y=>'<tr><td>'+stamp(y.closedAt)+'</td><td>'+esc(y.symbol)+'</td><td>'+esc(y.side)+'</td><td>'+Number(y.qty).toLocaleString()+'</td><td>'+Number(y.entry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+(y.exit===null?'—':Number(y.exit).toLocaleString("ko-KR",{maximumFractionDigits:5}))+'</td><td>'+(y.autoLiquidated?'자동청산':'일반청산')+'</td><td>'+(y.realizedPnlKrw===null?'—':Number(y.realizedPnlKrw).toLocaleString())+'</td><td>'+(y.chargedKrw===null?'—':Number(y.chargedKrw).toLocaleString())+'</td><td>'+(y.balanceAfter===null?'—':Number(y.balanceAfter).toLocaleString())+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">최근 종료된 내부 해외선물 거래가 없습니다.</p>');
    $("member-futures-positions").onclick=async e=>{
     var btn=e.target.closest("[data-entry-position]");if(!btn)return;
     var pos=positions.find(y=>y.id===btn.dataset.entryPosition);if(!pos)return;
