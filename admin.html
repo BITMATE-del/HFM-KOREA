@@ -76,7 +76,8 @@
   $("app").innerHTML='<div class="toolbar"><button id="member-back">회원 목록</button><h2 style="margin:0">'+esc(x.name)+' · '+esc(x.username)+'</h2></div>'+
   '<section class="card member-edit"><h2>정보 수정</h2><form id="edit-member-form" class="stack">'+memberFormFields(x,false)+'<div class="row"><button type="submit" class="primary">정보 저장</button></div></form></section>'+
   '<section class="card member-edit"><h2>이용제한 설정</h2><p>항목별로 회원의 서비스 이용을 제한할 수 있습니다.</p><form id="restriction-form"><div class="restriction-grid">'+[["login","로그인 차단","설정 즉시 로그인 세션 해제"],["futures","해외선물 거래 정지","신규 해외선물 주문 제한"],["stocks","국내주식 거래 정지","신규 국내주식 주문 제한"],["funding","입출금 정지","입금·출금·자산이동 신청 제한"]].map(t=>'<label class="restriction-item"><input type="checkbox" name="'+t[0]+'" '+(f[t[0]]?'checked':'')+'><span><strong>'+t[1]+'</strong><small>'+t[2]+'</small></span></label>').join("")+'</div><div class="row" style="margin-top:15px"><button class="primary" type="submit">이용제한 저장</button><button type="button" id="member-freeze" class="'+(x.status==="FROZEN"?"":"danger")+'">'+(x.status==="FROZEN"?"계정 동결 해제":"계정 전체 동결")+'</button></div></form></section>'+
-  '<section class="card member-edit"><h2>잔액 조정</h2><div class="grid"><div><span class="label">해외선물 잔액</span><div class="metric">'+Number(x.futuresBalance).toLocaleString()+'원</div></div><div><span class="label">국내주식 잔액</span><div class="metric">'+Number(x.stocksBalance).toLocaleString()+'원</div></div></div><form id="member-balance-form" class="stack" style="margin-top:16px"><div class="form-cols"><label>조정 계좌<select name="account"><option value="FUTURES">해외선물</option><option value="STOCKS">국내주식</option></select></label><label>조정 방식<select name="direction"><option value="add">잔액 추가 (+)</option><option value="subtract">잔액 차감 (-)</option></select></label><label>조정 금액 (원)<input required name="amount" type="number" min="1" max="1000000000" step="1" placeholder="금액"></label></div><button class="primary" type="submit">잔액 조정 적용</button></form><h3 style="margin-top:25px">최근 잔액 조정</h3><div id="member-adjustment-history" class="muted">조회 중...</div></section>';
+  '<section class="card member-edit"><h2>잔액 조정</h2><div class="grid"><div><span class="label">해외선물 잔액</span><div class="metric">'+Number(x.futuresBalance).toLocaleString()+'원</div></div><div><span class="label">국내주식 잔액</span><div class="metric">'+Number(x.stocksBalance).toLocaleString()+'원</div></div></div><form id="member-balance-form" class="stack" style="margin-top:16px"><div class="form-cols"><label>조정 계좌<select name="account"><option value="FUTURES">해외선물</option><option value="STOCKS">국내주식</option></select></label><label>조정 방식<select name="direction"><option value="add">잔액 추가 (+)</option><option value="subtract">잔액 차감 (-)</option></select></label><label>조정 금액 (원)<input required name="amount" type="number" min="1" max="1000000000" step="1" placeholder="금액"></label></div><button class="primary" type="submit">잔액 조정 적용</button></form><h3 style="margin-top:25px">최근 잔액 조정</h3><div id="member-adjustment-history" class="muted">조회 중...</div></section>'+
+  '<section class="card member-edit"><h2>해외선물 평균 진입가 정정</h2><p class="muted">실제 체결 내역을 근거로 현재 열린 포지션의 평균 진입가만 정정합니다. 원래 체결가와 기존 거래기록은 보존되며 변경 사유와 증빙을 기록합니다. 잔액 복구는 별도로 원장 확인이 필요합니다.</p><div id="member-futures-positions">조회 중...</div></section>';
   $("member-back").onclick=()=>members();
   $("edit-member-form").onsubmit=async e=>{
    e.preventDefault();var b=Object.fromEntries(new FormData(e.target).entries());
@@ -108,6 +109,40 @@
    var changes=await api("/api/admin/member-tools/"+id+"/adjustments");
    $("member-adjustment-history").innerHTML=changes.items.length?'<div class="scroll"><table><thead><tr><th>처리일시</th><th>계좌</th><th>조정액</th><th>조정 후 잔액</th></tr></thead><tbody>'+changes.items.map(y=>'<tr><td>'+stamp(y.createdAt)+'</td><td>'+(y.account==="FUTURES"?"해외선물":"국내주식")+'</td><td style="color:'+(Number(y.delta)<0?"#bd2d4b":"#176c5b")+'">'+(Number(y.delta)>0?"+":"")+Number(y.delta).toLocaleString()+'원</td><td>'+Number(y.after).toLocaleString()+'원</td></tr>').join("")+'</tbody></table></div>':'조정 내역이 없습니다.';
   }catch(err){$("member-adjustment-history").textContent="조정 기록을 불러오지 못했습니다."}
+
+  try{
+   var positionData=await api("/api/admin/member-tools/"+id+"/positions");
+   var positions=positionData.positions||[],corrections=positionData.corrections||[];
+   $("member-futures-positions").innerHTML=
+    (positions.length?'<div class="scroll"><table><thead><tr><th>종목</th><th>방향</th><th>수량</th><th>현재 평균가</th><th>관리</th></tr></thead><tbody>'+
+     positions.map(y=>'<tr><td>'+esc(y.symbol)+'</td><td>'+(y.side==="BUY"?"매수":"매도")+'</td><td>'+Number(y.qty).toLocaleString()+'</td><td>'+Number(y.entry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td><button type="button" data-entry-position="'+esc(y.id)+'">평균 진입가 정정</button></td></tr>').join("")+'</tbody></table></div>':'<p class="muted">현재 열린 해외선물 포지션이 없습니다. 과거 거래 복구는 체결 내역 및 지갑 원장 확인이 필요합니다.</p>')+
+    '<h3 style="margin-top:24px">평균 진입가 정정 이력</h3>'+
+    (corrections.length?'<div class="scroll"><table><thead><tr><th>일시</th><th>종목</th><th>변경 전</th><th>변경 후</th><th>관리자</th><th>근거</th><th>사유</th></tr></thead><tbody>'+
+     corrections.map(y=>'<tr><td>'+stamp(y.createdAt)+'</td><td>'+esc((positions.find(x=>x.id===y.positionId)||{}).symbol||"—")+'</td><td>'+Number(y.oldEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+Number(y.newEntry).toLocaleString("ko-KR",{maximumFractionDigits:5})+'</td><td>'+esc(y.admin)+'</td><td>'+esc(y.evidenceRef)+'</td><td>'+esc(y.reason)+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">정정 이력이 없습니다.</p>');
+   $("member-futures-positions").onclick=async e=>{
+    var btn=e.target.closest("[data-entry-position]");if(!btn)return;
+    var pos=positions.find(y=>y.id===btn.dataset.entryPosition);if(!pos)return;
+    var priceText=prompt("정정할 평균 진입가를 입력하세요. (현재: "+pos.entry+")",String(pos.entry));
+    if(priceText===null)return;
+    var price=Number(priceText);
+    if(!Number.isFinite(price)||price<=0||price>=100000000||Math.abs(price*100000-Math.round(price*100000))>0.00001){alert("유효한 가격을 입력해 주세요. 소수점 최대 5자리");return}
+    var evidence=prompt("확인한 실제 체결기록/원장 등 증빙 참조번호를 입력하세요. (최소 6자)","");
+    if(evidence===null)return;
+    var reason=prompt("정정 사유를 입력하세요. (최소 10자)","");
+    if(reason===null)return;
+    evidence=evidence.trim();reason=reason.trim();
+    if(evidence.length<6||reason.length<10){alert("증빙 참조번호와 정정 사유를 입력해 주세요.");return}
+    if(!confirm(esc(pos.symbol)+" "+pos.side+" "+pos.qty+"계약의 평균 진입가를 "+pos.entry+" → "+price+"로 정정합니까? 기존 체결 기록은 유지되고 관리자 기록이 저장됩니다."))return;
+    btn.disabled=true;
+    try{
+     var saved=await api("/api/admin/member-tools/"+id+"/positions/"+encodeURIComponent(pos.id)+"/entry","POST",
+      {newEntry:price,expectedEntry:pos.entry,evidenceRef:evidence,reason:reason,requestKey:crypto.randomUUID()});
+     alert("평균 진입가 정정 완료 · 기록번호 "+saved.correctionId);
+     await memberDetail(id);
+    }catch(error){alert("평균가 정정 실패: "+error.message);btn.disabled=false}
+   };
+  }catch(err){$("member-futures-positions").textContent="포지션을 조회하지 못했습니다: "+err.message}
+
  }
 
  var eventSelection=new Set(),eventSearch="",eventKey=crypto.randomUUID();
