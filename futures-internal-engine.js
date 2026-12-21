@@ -112,8 +112,11 @@ async function state(userId){
  return {executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
 }
 async function executeInTransaction(c,userId,o,q){
+ // Reconcile a missing wallet only from verified historical ledger entries.
+ // Never implicitly replace an established account with a zero balance.
+ await funding.wallet(c,userId);
  const wallet=await c.query("SELECT futures_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[userId]);
- if(!wallet.rowCount)fail("WALLET_NOT_FOUND");
+ if(!wallet.rowCount)fail("WALLET_RECOVERY_REQUIRED");
  const existing=await c.query("SELECT * FROM hf_futures_internal_orders WHERE user_id=$1 AND request_key=$2 FOR UPDATE",[userId,o.key]);
  if(existing.rowCount){
   const x=existing.rows[0];
@@ -173,7 +176,7 @@ async function execute(userId,o,q){
 }
 async function cancel(userId,id){
  if(!UUID.test(id))fail("INVALID_ORDER");
- const c=await pool.connect();try{await c.query("BEGIN");const w=await c.query("SELECT futures_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[userId]);if(!w.rowCount)fail("WALLET_NOT_FOUND");
+ const c=await pool.connect();try{await c.query("BEGIN");await funding.wallet(c,userId);const w=await c.query("SELECT futures_balance FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[userId]);if(!w.rowCount)fail("WALLET_RECOVERY_REQUIRED");
  const r=await c.query("UPDATE hf_futures_internal_orders SET status='CANCELLED',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND status='HELD' RETURNING *",[id,userId]);if(!r.rowCount)fail("ORDER_NOT_HELD");await c.query("COMMIT");return {order:serializeOrder(r.rows[0])}}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
 }
 async function matchPending(quoteProvider){
@@ -227,9 +230,9 @@ async function route(req,res,url,quoteProvider){
   if(url.pathname==="/api/futures/internal/cancel"&&req.method==="POST"){const value=await cancel(u.id,String((await read(req)).id||""));send(res,200,{ok:true,...value});return true}
   send(res,404,{error:"NOT_FOUND"});return true;
  }catch(e){
-  const code=e.code||e.message;const expected=new Set(["INVALID_ORDER","INVALID_POSITION","INVALID_TICK_PRICE","INVALID_BODY","INVALID_JSON","INVALID_PRICE","INVALID_QTY","IDEMPOTENCY_CONFLICT","ORDER_NOT_HELD","POSITION_NOT_OPEN","POSITION_MISMATCH","POSITION_QTY_LIMIT","POSITION_CONSOLIDATION_REQUIRED","INSUFFICIENT_MARGIN","INSUFFICIENT_SETTLEMENT_BALANCE","MEMBER_NOT_ACTIVE","FUTURES_TRADING_RESTRICTED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","ORIGIN_MISMATCH"]);
+  const code=e.code||e.message;const expected=new Set(["INVALID_ORDER","INVALID_POSITION","INVALID_TICK_PRICE","INVALID_BODY","INVALID_JSON","INVALID_PRICE","INVALID_QTY","IDEMPOTENCY_CONFLICT","ORDER_NOT_HELD","POSITION_NOT_OPEN","POSITION_MISMATCH","POSITION_QTY_LIMIT","POSITION_CONSOLIDATION_REQUIRED","INSUFFICIENT_MARGIN","INSUFFICIENT_SETTLEMENT_BALANCE","MEMBER_NOT_ACTIVE","FUTURES_TRADING_RESTRICTED","REFERENCE_QUOTE_STALE","REFERENCE_QUOTE_UNAVAILABLE","WALLET_RECOVERY_REQUIRED","ORIGIN_MISMATCH"]);
   if(!expected.has(code))console.error("FUTURES_INTERNAL_ENGINE_ERROR",String(e.message).slice(0,100));
-  send(res,code==="FUTURES_TRADING_RESTRICTED"||code==="ORIGIN_MISMATCH"?403:code==="INSUFFICIENT_MARGIN"||code==="INSUFFICIENT_SETTLEMENT_BALANCE"||code==="POSITION_NOT_OPEN"||code==="ORDER_NOT_HELD"||code==="IDEMPOTENCY_CONFLICT"?409:expected.has(code)?400:503,{error:expected.has(code)?code:"FUTURES_INTERNAL_UNAVAILABLE"});return true;
+  send(res,code==="FUTURES_TRADING_RESTRICTED"||code==="ORIGIN_MISMATCH"?403:code==="INSUFFICIENT_MARGIN"||code==="INSUFFICIENT_SETTLEMENT_BALANCE"||code==="POSITION_NOT_OPEN"||code==="ORDER_NOT_HELD"||code==="IDEMPOTENCY_CONFLICT"||code==="WALLET_RECOVERY_REQUIRED"?409:expected.has(code)?400:503,{error:expected.has(code)?code:"FUTURES_INTERNAL_UNAVAILABLE"});return true;
  }
 }
 
