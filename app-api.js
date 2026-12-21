@@ -25,6 +25,7 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,max:6,connectionT
 let initializing=null;
 const tables=[
 "CREATE TABLE IF NOT EXISTS hf_users(id BIGSERIAL PRIMARY KEY, username VARCHAR(32) UNIQUE NOT NULL, password_hash TEXT NOT NULL, full_name VARCHAR(80) NOT NULL, phone VARCHAR(24) NOT NULL, referral VARCHAR(40) NOT NULL DEFAULT '', role VARCHAR(12) NOT NULL DEFAULT 'MEMBER' CHECK(role IN ('MEMBER','ADMIN')), status VARCHAR(12) NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','FROZEN')), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+"CREATE TABLE IF NOT EXISTS hf_wallets(user_id BIGINT PRIMARY KEY REFERENCES hf_users(id),futures_balance BIGINT NOT NULL DEFAULT 0 CHECK(futures_balance>=0),stocks_balance BIGINT NOT NULL DEFAULT 0 CHECK(stocks_balance>=0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
 "CREATE TABLE IF NOT EXISTS hf_member_profiles(user_id BIGINT PRIMARY KEY REFERENCES hf_users(id) ON DELETE CASCADE,birth_date DATE,manager_name VARCHAR(80) NOT NULL DEFAULT '',bank_name VARCHAR(80) NOT NULL DEFAULT '',bank_account_cipher TEXT,bank_account_last4 VARCHAR(4) NOT NULL DEFAULT '',account_holder VARCHAR(80) NOT NULL DEFAULT '',updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
 "CREATE TABLE IF NOT EXISTS hf_member_restrictions(user_id BIGINT PRIMARY KEY REFERENCES hf_users(id) ON DELETE CASCADE,login_blocked BOOLEAN NOT NULL DEFAULT FALSE,futures_blocked BOOLEAN NOT NULL DEFAULT FALSE,stocks_blocked BOOLEAN NOT NULL DEFAULT FALSE,funding_blocked BOOLEAN NOT NULL DEFAULT FALSE,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by BIGINT REFERENCES hf_users(id))",
 "CREATE TABLE IF NOT EXISTS hf_sessions(token_hash CHAR(64) PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES hf_users(id) ON DELETE CASCADE, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
@@ -127,6 +128,7 @@ async function route(req,res,url){
     await client.query("BEGIN");
     const row=await client.query("INSERT INTO hf_users(username,password_hash,full_name,phone,referral) VALUES($1,$2,$3,$4,'') RETURNING id",[id,passwordHash,name,phone]);
     const userId=row.rows[0].id;
+    await client.query("INSERT INTO hf_wallets(user_id) VALUES($1)",[userId]);
     await client.query("INSERT INTO hf_member_profiles(user_id,birth_date,manager_name,bank_name,bank_account_cipher,bank_account_last4,account_holder) VALUES($1,$2,$3,$4,$5,$6,$7)",
        [userId,birthday,manager,bank,encrypted,number.slice(-4),holder]);
     await client.query("INSERT INTO hf_audit(actor_id,action,target) VALUES($1,'REGISTER',$2)",[userId,String(userId)]);
