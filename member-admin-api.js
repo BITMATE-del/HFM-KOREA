@@ -5,7 +5,9 @@ const STATEMENTS=[
  "CREATE TABLE IF NOT EXISTS hf_admin_adjustments(id BIGSERIAL PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES hf_users(id),actor_id BIGINT NOT NULL REFERENCES hf_users(id),request_key UUID NOT NULL,account VARCHAR(12) NOT NULL CHECK(account IN ('FUTURES','STOCKS')),delta BIGINT NOT NULL CHECK(delta<>0),before_balance BIGINT NOT NULL,after_balance BIGINT NOT NULL CHECK(after_balance>=0),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(actor_id,request_key))",
  "ALTER TABLE hf_wallet_ledger ALTER COLUMN request_id DROP NOT NULL",
  "ALTER TABLE hf_wallet_ledger ADD COLUMN IF NOT EXISTS admin_adjustment_id BIGINT UNIQUE REFERENCES hf_admin_adjustments(id)",
- "CREATE INDEX IF NOT EXISTS hf_admin_adjustments_user ON hf_admin_adjustments(user_id,created_at DESC)"
+ "CREATE INDEX IF NOT EXISTS hf_admin_adjustments_user ON hf_admin_adjustments(user_id,created_at DESC)",
+ "CREATE TABLE IF NOT EXISTS hf_futures_entry_corrections(id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES hf_users(id),position_id UUID NOT NULL REFERENCES hf_futures_internal_positions(id), actor_id BIGINT NOT NULL REFERENCES hf_users(id), request_key UUID NOT NULL, old_entry NUMERIC(18,5) NOT NULL, new_entry NUMERIC(18,5) NOT NULL, qty INTEGER NOT NULL, symbol VARCHAR(10) NOT NULL, side VARCHAR(4) NOT NULL, reason VARCHAR(500) NOT NULL, evidence_ref VARCHAR(200) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(actor_id,request_key))",
+ "CREATE INDEX IF NOT EXISTS hf_futures_entry_corrections_member ON hf_futures_entry_corrections(user_id,created_at DESC)"
 ];
 let ready;
 async function ensure(){if(!ready)ready=(async()=>{await core.ensureReady();await funding.ensure();const c=await pool.connect();try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2030)");for(const sql of STATEMENTS)await c.query(sql);await c.query("COMMIT")}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}})().catch(e=>{ready=null;throw e});return ready}
@@ -41,6 +43,69 @@ async function route(req,res,url){
     await c.query("INSERT INTO hf_audit(actor_id,action,target) VALUES($1,'ADMIN_MEMBER_CREATE',$2)",[actor.id,String(target)]);
     await c.query("COMMIT");json(res,201,{ok:true,id:String(target)});return true;
    }catch(e){await c.query("ROLLBACK").catch(()=>{});if(e.code==="23505")return json(res,409,{error:"DUPLICATE_USERNAME"}),true;throw e}finally{c.release()}
+  }
+  // Correction only for an existing, still-open position. Historical fills are immutable.
+  const entryMatch=p.match(/^\/api\/admin\/member-tools\/(\d+)\/positions\/([0-9a-f-]{36})\/entry$/i);
+  if(entryMatch&&m==="POST"){
+   const memberId=entryMatch[1],positionId=entryMatch[2],newEntry=Number(b.newEntry),
+    expectedEntry=Number(b.expectedEntry),reason=String(b.reason||"").trim(),
+    evidenceRef=String(b.evidenceRef||"").trim(),requestKey=String(b.requestKey||"");
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(positionId)||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKey)||
+      !Number.isFinite(newEntry)||newEntry<=0||newEntry>=100000000||
+      Math.abs(newEntry*100000-Math.round(newEntry*100000))>0.00001||
+      !Number.isFinite(expectedEntry)||expectedEntry<=0||
+      reason.length<10||reason.length>500||evidenceRef.length<6||evidenceRef.length>200)
+    return json(res,400,{error:"INVALID_ENTRY_CORRECTION"}),true;
+   const c=await pool.connect();
+   try{
+    await c.query("BEGIN");
+    const member=await c.query("SELECT role FROM hf_users WHERE id=$1 FOR UPDATE",[memberId]);
+    if(!member.rowCount||member.rows[0].role!=="MEMBER"){
+     await c.query("ROLLBACK");return json(res,403,{error:"MEMBER_ONLY"}),true;
+    }
+    // Match lock order of trade engine: wallet first, then position.
+    const wallet=await c.query("SELECT user_id FROM hf_wallets WHERE user_id=$1 FOR UPDATE",[memberId]);
+    if(!wallet.rowCount){await c.query("ROLLBACK");return json(res,404,{error:"WALLET_NOT_FOUND"}),true}
+    const prior=await c.query("SELECT * FROM hf_futures_entry_corrections WHERE actor_id=$1 AND request_key=$2",[actor.id,requestKey]);
+    if(prior.rowCount){
+     const x=prior.rows[0];
+     if(String(x.user_id)!==memberId||String(x.position_id)!==positionId||
+        Number(x.new_entry)!==newEntry||x.reason!==reason||x.evidence_ref!==evidenceRef){
+      await c.query("ROLLBACK");return json(res,409,{error:"IDEMPOTENCY_CONFLICT"}),true;
+     }
+     await c.query("COMMIT");
+     return json(res,200,{ok:true,duplicate:true,correctionId:String(x.id)}),true;
+    }
+    const found=await c.query("SELECT id,symbol,side,qty,entry_price,state FROM hf_futures_internal_positions WHERE id=$1 AND user_id=$2 AND state='OPEN' FOR UPDATE",[positionId,memberId]);
+    if(!found.rowCount){await c.query("ROLLBACK");return json(res,409,{error:"POSITION_NOT_OPEN"}),true}
+    const pos=found.rows[0],before=Number(pos.entry_price);
+    if(Math.abs(before-expectedEntry)>0.000001){
+     await c.query("ROLLBACK");return json(res,409,{error:"ENTRY_CHANGED_REFRESH"}),true;
+    }
+    if(Math.abs(before-newEntry)<0.000001){
+     await c.query("ROLLBACK");return json(res,409,{error:"UNCHANGED_ENTRY"}),true;
+    }
+    // The original order's fill_price and immutable order history are NOT changed.
+    const update=await c.query("UPDATE hf_futures_internal_positions SET entry_price=$1 WHERE id=$2 AND user_id=$3 AND state='OPEN' RETURNING id",[newEntry.toFixed(5),positionId,memberId]);
+    if(!update.rowCount){await c.query("ROLLBACK");return json(res,409,{error:"POSITION_NOT_OPEN"}),true}
+    const correction=await c.query("INSERT INTO hf_futures_entry_corrections(user_id,position_id,actor_id,request_key,old_entry,new_entry,qty,symbol,side,reason,evidence_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,created_at",
+     [memberId,positionId,actor.id,requestKey,before.toFixed(5),newEntry.toFixed(5),pos.qty,pos.symbol,pos.side,reason,evidenceRef]);
+    await c.query("INSERT INTO hf_audit(actor_id,action,target,detail) VALUES($1,'ADMIN_FUTURES_ENTRY_CORRECTION',$2,$3::jsonb)",
+     [actor.id,String(positionId),JSON.stringify({userId:memberId,symbol:pos.symbol,side:pos.side,qty:pos.qty,oldEntry:before,newEntry,reason,evidenceRef,correctionId:String(correction.rows[0].id)})]);
+    await c.query("COMMIT");
+    return json(res,200,{ok:true,correctionId:String(correction.rows[0].id),oldEntry:before,newEntry,createdAt:correction.rows[0].created_at}),true;
+   }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}
+  }
+  const positionsMatch=p.match(/^\/api\/admin\/member-tools\/(\d+)\/positions$/);
+  if(positionsMatch&&m==="GET"){
+   const memberId=positionsMatch[1];
+   const [pos,corrections]=await Promise.all([
+    pool.query("SELECT p.id,p.symbol,p.side,p.qty,p.entry_price,p.margin_krw,p.opened_at,p.state FROM hf_futures_internal_positions p JOIN hf_users u ON u.id=p.user_id AND u.role='MEMBER' WHERE p.user_id=$1 AND p.state='OPEN' ORDER BY p.opened_at DESC LIMIT 100",[memberId]),
+    pool.query("SELECT c.id,c.position_id,c.old_entry,c.new_entry,c.reason,c.evidence_ref,c.created_at,u.username AS admin_username FROM hf_futures_entry_corrections c JOIN hf_users u ON u.id=c.actor_id WHERE c.user_id=$1 ORDER BY c.id DESC LIMIT 50",[memberId])
+   ]);
+   return json(res,200,{positions:pos.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:Number(x.qty),entry:Number(x.entry_price),marginKrw:String(x.margin_krw),openedAt:x.opened_at,state:x.state})),
+    corrections:corrections.rows.map(x=>({id:String(x.id),positionId:x.position_id,oldEntry:Number(x.old_entry),newEntry:Number(x.new_entry),reason:x.reason,evidenceRef:x.evidence_ref,createdAt:x.created_at,admin:x.admin_username}))}),true;
   }
   const idMatch=p.match(/^\/api\/admin\/member-tools\/(\d+)(?:\/(edit|restrictions|balance|adjustments))?$/);
   if(!idMatch)return json(res,404,{error:"NOT_FOUND"}),true;
