@@ -94,7 +94,7 @@
   old.chart?.remove();
   instances.delete(el);
  }
- function mount(el,{symbol,tf,dark=false,stock=false,series=[],source="",feedError="",indicators}={}){
+ function mount(el,{symbol,tf,dark=false,stock=false,series=[],source="",feedError="",indicators,onNeedOlder=null}={}){
   if(!el)return;
   const library=global.LightweightCharts;
   if(!library?.createChart||!library.CandlestickSeries){
@@ -107,6 +107,7 @@
   const allHash=barFingerprint(data),prefixHash=barFingerprint(data,Math.max(0,data.length-1));
   const signature=[data.length,allHash,data[0]?.time,data.at(-1)?.time,data.at(-1)?.open,data.at(-1)?.high,data.at(-1)?.low,data.at(-1)?.close,data.at(-1)?.vol].join("|");
   const old=instances.get(el);
+  if(old)old.onNeedOlder=onNeedOlder;
   if(old?.key===key && old?.signature===signature)return;
   // Incremental live candle updates avoid rebuilding thousands of history bars every second.
   if(old?.key===key && data.length && old.firstTime===data[0].time &&
@@ -128,14 +129,16 @@
   if(old?.key===key && data.length){
    const scale=old.chart.timeScale(),range=scale.getVisibleLogicalRange();
    const atRight=!range||range.to>=old.count-12;
+   // Keep the currently viewed candle in place when earlier history is prepended.
+   const prepend=old.firstTime!==data[0].time?Math.max(0,data.findIndex(x=>x.time===old.firstTime)):0;
    const candlesData=data.map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close}));
    old.candles.setData(candlesData);
    old.volume.setData(data.map(x=>({time:x.time,value:x.vol,color:x.close>=x.open?"#ed768a":"#6d91e6"})));
    for(const [i,period] of [5,20,60].entries())old.lines[i].setData(average(data,period));
    if(old.bands?.length){const b=bollingerFor(data);for(const [key,line] of [["upper",old.bands[0]],["middle",old.bands[1]],["lower",old.bands[2]]])line.setData(b.map(v=>({time:v.time,value:v[key]})))}
-   old.signature=signature;old.count=data.length;old.allHash=allHash;old.prefixHash=prefixHash;
+   old.signature=signature;old.count=data.length;old.allHash=allHash;old.prefixHash=prefixHash;old.firstTime=data[0].time;old.lastTime=data.at(-1).time;
    if(atRight)scale.scrollToRealTime();
-   else if(range)scale.setVisibleLogicalRange(range);
+   else if(range)scale.setVisibleLogicalRange({from:range.from+prepend,to:range.to+prepend});
    return;
   }
   if(old)dispose(el);
@@ -190,7 +193,12 @@
     chart.applyOptions({width:Math.max(260,target.clientWidth),height:Math.max(290,target.clientHeight)});
    });
    observer.observe(target);
-   instances.set(el,{chart,observer,key,signature,allHash,prefixHash,count:data.length,firstTime:data[0].time,lastTime:data.at(-1).time,candles,volume:vol,lines,bands});
+   const instance={chart,observer,key,signature,allHash,prefixHash,count:data.length,firstTime:data[0].time,lastTime:data.at(-1).time,candles,volume:vol,lines,bands,onNeedOlder,lastHistoryCheck:0};
+   instances.set(el,instance);
+   chart.timeScale().subscribeVisibleLogicalRangeChange(range=>{
+    if(!range||!instance.onNeedOlder||range.from>25||Date.now()-instance.lastHistoryCheck<1600)return;
+    instance.lastHistoryCheck=Date.now();instance.onNeedOlder();
+   });
   }catch(err){
    chart?.remove();
    console.warn("HFM_CHART_RENDER_FAILED",String(err?.message||"unavailable").slice(0,70));
