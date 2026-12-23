@@ -197,18 +197,20 @@ async function pullFuturesMarket(id,tf="1분"){
 async function jumpToFuturesHistory(){
  const date=$('[data-futures-history-date]')?.value;
  if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(date||"")){toast("과거 날짜를 선택해 주세요.");return}
- // The date picker is KST. 14:59:59 UTC is 23:59:59 in Seoul.\n const before=Math.floor(Date.parse(date+"T14:59:59Z")/1000);
+ // The date picker is KST. 14:59:59 UTC is 23:59:59 in Seoul.
+ const before=Math.floor(Date.parse(date+"T14:59:59Z")/1000);
  if(!Number.isSafeInteger(before)||before<1491177600||before>Date.now()/1000){toast("조회 가능한 과거 날짜를 확인해 주세요.");return}
  const id=session.symbol,period=futuresPeriods[session.tf]||"1min",key=id+"|"+period;
  if(futuresFeed.historyPending.has(key))return;
  const btn=$('[data-futures-history-jump]');
  futuresFeed.historyPending.add(key);if(btn){btn.disabled=true;btn.textContent="조회 중"}
  try{
-  // Keep the current contract fixed while extending older candles.\n  const pinned=old.contract?"&contract="+encodeURIComponent(old.contract):"";\n  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before+pinned,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.reason||result.error||"HISTORY_UNAVAILABLE");
   if(!result.candles?.length){toast("선택한 날짜의 과거봉이 없습니다.");return}
-  futuresFeed.historyView[key]={candles:result.candles,source:result.source,contract:result.contract};\n  // Historical data is a separate contract snapshot; do not overwrite live orders or current quotes.
+  futuresFeed.historyView[key]={candles:result.candles,source:result.source,contract:result.contract};
+  // Historical data is a separate contract snapshot; do not overwrite live orders or current quotes.
   drawChart();toast(date+" 과거 계약 "+result.contract+" 조회");
  }catch(err){toast("과거 날짜 조회 실패: "+String(err.message||"연결 오류").slice(0,45))}
  finally{futuresFeed.historyPending.delete(key);if(btn){btn.disabled=false;btn.textContent="이동"}}
@@ -221,10 +223,13 @@ async function loadOlderFuturesBars(){
  const before=old.candles[0].time;
  futuresFeed.historyPending.add(key);if(btn){btn.disabled=true;btn.textContent="과거봉 조회 중"}
  try{
-  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before,{cache:"no-store",credentials:"same-origin"});
+  // Preserve the existing contract throughout historical pagination.
+  const pinned=old.contract?"&contract="+encodeURIComponent(old.contract):"";
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before+pinned,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.reason||result.error||"HISTORY_UNAVAILABLE");
-  if(!Array.isArray(result.candles)||!result.candles.length){toast("이 계약의 더 이전 과거봉이 없습니다. 과거 날짜를 선택하면 이전 만기 계약을 조회할 수 있습니다.");return}\n  if(old.contract&&result.contract&&old.contract!==result.contract){toast("다른 만기 계약의 시세는 기존 캔들과 합칠 수 없습니다. 과거 날짜로 새로 조회해 주세요.");return}
+  if(!Array.isArray(result.candles)||!result.candles.length){toast("이 계약의 더 이전 과거봉이 없습니다. 과거 날짜를 선택하면 이전 만기 계약을 조회할 수 있습니다.");return}
+  if(old.contract&&result.contract&&old.contract!==result.contract){toast("다른 만기 계약의 시세는 기존 캔들과 합칠 수 없습니다. 과거 날짜로 새로 조회해 주세요.");return}
   const all=new Map([...old.candles,...result.candles].map(x=>[x.time,x]));
   const candles=[...all.values()].sort((a,b)=>a.time-b.time).slice(-25000);
   if(futuresFeed.historyView[key])futuresFeed.historyView[key]={candles,source:result.source,contract:old.contract};
