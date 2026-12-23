@@ -189,6 +189,8 @@ async function pullFuturesMarket(id,tf="1분"){
   if(session.on&&session.page==="futures"&&session.symbol===id){
    if(!previous)render();
    else{refreshPrices();updateCosts();drawChart()}
+   // Warm the historical cache without requiring an extra user click.
+   if(!cached?.candles?.length)loadOlderFuturesBars();
   }
  }catch(err){
   futuresFeed.errors[id]=err?.name==="AbortError"||err?.name==="TimeoutError"?"시세 제공처 응답 지연":String(err?.message||"DATA_UNAVAILABLE").slice(0,70);
