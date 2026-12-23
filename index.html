@@ -289,6 +289,26 @@ async function searchStocks(value){
  }catch{if(id!==stockUI.seq)return;stockUI.error="종목 목록을 조회할 수 없습니다.";stockUI.loading=false}
  renderStockResults();
 }
+// Resolve names for held stocks that were loaded from the trading API by ticker only.
+const stockNameLookupPending=new Set(),stockNameLookupAttempt=Object.create(null);
+function resolveHeldStockNames(){
+ const codes=[...new Set([...data.positions,...data.orders].map(x=>String(x.symbol||"")).filter(code=>/^\d{6}$/.test(code)))];
+ for(const code of codes){
+  const known=stockUI.names[code]||symbols.find(s=>s.id===code&&s.name!==code)?.name;
+  if(known||stockNameLookupPending.has(code)||Date.now()-(stockNameLookupAttempt[code]||0)<60000)continue;
+  stockNameLookupAttempt[code]=Date.now();stockNameLookupPending.add(code);
+  fetch('/api/stocks/catalog?q='+encodeURIComponent(code),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)})
+   .then(r=>{if(!r.ok)throw Error('CATALOG_UNAVAILABLE');return r.json()})
+   .then(result=>{
+    const found=(Array.isArray(result.items)?result.items:[]).find(item=>String(item.code)===code&&typeof item.name==='string'&&item.name.trim()&&item.name!==code);
+    if(!found)return;
+    registerStock(code,found.name,found.market);
+    if(session.on&&['stocks','orders','pnl'].includes(session.page))render();
+   })
+   .catch(()=>{})
+   .finally(()=>stockNameLookupPending.delete(code));
+ }
+}
 function stockLogo(s){if(!/^\d{6}$/.test(s.code))return '';return '<span class="hfm-stock-logo"><span class="hfm-stock-logo-fallback">'+X(s.name.slice(0,2))+'</span><img loading="lazy" src="https://ssl.pstatic.net/imgstock/fn/real/logo/png/stock/Stock'+s.code+'.png" alt="" onerror="this.remove()"></span>'}
 function stockSelector(){
  const s=getSym(session.symbol);
@@ -499,6 +519,7 @@ function syncTradingState(){
   data.positions=[...(x.positions||[]).filter(p=>p.state==='OPEN').map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,costKrw:p.costKrw??null,margin:0,at:p.openedAt})),...(futuresInternal.positions||[]).map(p=>({id:p.id,symbol:p.symbol,side:p.side,qty:p.qty,entry:p.entry,margin:Number(p.marginKrw),at:p.openedAt,internalFutures:true}))];
   data.transactions=[...(futuresInternal.orders||[]).filter(o=>o.status==='FILLED').map(o=>({id:o.id,type:o.action==='CLOSE'?'trade':'fee',kind:'futures',pnl:o.action==='CLOSE'?Number(o.realizedPnlKrw||0):0,amount:o.action==='CLOSE'?Number(o.realizedPnlKrw||0):-Number(o.feeKrw||0),symbol:o.symbol,at:o.updatedAt})),...(x.fills||[]).map(f=>({id:f.id,type:'fee',kind:getSym(f.symbol).kind,amount:-Number(f.feeKrw||0),symbol:f.symbol,at:f.executedAt})),...(x.orders||[]).filter(o=>o.status==='FILLED'&&o.product==='STOCKS'&&o.side==='SELL'&&o.realizedPnlKrw!=null).map(o=>({id:o.id,type:'trade',kind:'stocks',pnl:Number(o.realizedPnlKrw),amount:Number(o.realizedPnlKrw),symbol:o.symbol,at:o.createdAt}))];
   for(const p of data.positions.filter(p=>getSym(p.symbol).kind==='stocks'))pullStockQuote(p.symbol);
+   resolveHeldStockNames();
   tradingState.loaded=true;
   tradingState.error=tradingState.futuresReady?null:'해외선물 포지션 연결이 지연되고 있습니다. 자동 재조회 중입니다.';
   tradingState.lastAt=Date.now();tradingState.snapshot=newSnapshot;
