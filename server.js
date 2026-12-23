@@ -386,20 +386,55 @@ http.createServer(async (req,res)=>{
    const period=url.searchParams.get("period")||"1min";
    const intervals=new Set(["1min","5min","15min","1hour","1session"]);
    if(!VALID_PRODUCTS.has(product)||!intervals.has(period))return jsonResponse(res,400,{error:"INVALID_FUTURES_PERIOD_OR_SYMBOL"});
-   // Align contract lookup with the successful Massive diagnostic date.
+   // An earlier page must stay on the original contract. For a chosen calendar
+   // date, resolve a point-in-time contract only once; never silently mix OHLC
+   // prices from two maturities within one chart page.
    const beforeRaw=url.searchParams.get("before");
    const before=beforeRaw===null?null:Number(beforeRaw);
    if(beforeRaw!==null&&(!Number.isSafeInteger(before)||before<1491177600||before>Math.floor(Date.now()/1000)))
     return jsonResponse(res,400,{error:"INVALID_HISTORY_CURSOR"});
-   const date=new Date(before===null?Date.now()-8*60*60*1000:before*1000).toISOString().slice(0,10);
-   const contracts=await marketChartFetch("/futures/v1/contracts",{product_code:product,date,active:"true",type:"single",limit:"100",sort:"ticker.asc"});
-   if(!contracts.ok)return jsonResponse(res,503,{error:"CONTRACTS_UNAVAILABLE",reason:contracts.code});
-   const chosen=chooseContract(contracts.results,product);
-   if(!chosen)return jsonResponse(res,404,{error:"NO_ACTIVE_CONTRACT"});
-   const aggregateParams={resolution:period,sort:"window_start.desc",limit:period==="1session"?"3000":before!==null?"5000":"1200"};
-   if(before!==null)aggregateParams["window_start.lt"]=String(BigInt(before)*1000000000n);
-   const bars=await marketChartFetch("/futures/v1/aggs/"+encodeURIComponent(chosen.ticker),aggregateParams);
-   if(!bars.ok)return jsonResponse(res,503,{error:"FUTURES_BARS_UNAVAILABLE",reason:bars.code});
+   const contractRaw=(url.searchParams.get("contract")||"").trim().toUpperCase();
+   const tickerPattern=new RegExp("^"+product+"[FGHJKMNQUVXZ][0-9]{1,2}$");
+   if(contractRaw&&(!tickerPattern.test(contractRaw)||before===null))
+    return jsonResponse(res,400,{error:"INVALID_HISTORY_CONTRACT"});
+   const historical=before!==null;
+   const asOf=new Date(historical?before*1000:Date.now()-8*60*60*1000).toISOString().slice(0,10);
+   let candidates;
+   if(contractRaw){
+    candidates=[{ticker:contractRaw}];
+   }else{
+    const contracts=await marketChartFetch("/futures/v1/contracts",{product_code:product,date:asOf,active:"true",type:"single",limit:"100",sort:"ticker.asc"});
+    if(!contracts.ok)return jsonResponse(res,503,{error:"CONTRACTS_UNAVAILABLE",reason:contracts.code});
+    candidates=contracts.results.filter(x=>x&&typeof x.ticker==="string"&&tickerPattern.test(x.ticker)&&
+      Number.isFinite(Number(x.days_to_maturity))&&Number(x.days_to_maturity)>=0)
+     .sort((a,b)=>Number(a.days_to_maturity)-Number(b.days_to_maturity));
+    if(!candidates.length)return jsonResponse(res,404,{error:"NO_ACTIVE_CONTRACT",asOf});
+    // Historical date lookups may land on a thin/expired front month.
+    // Probe only a few eligible maturities for an actual OHLC response.
+    candidates=historical?candidates.slice(0,3):candidates.slice(0,1);
+   }
+   const aggregateParams={resolution:period,sort:"window_start.desc",limit:period==="1session"?"3000":historical?"5000":"1200"};
+   if(historical)aggregateParams["window_start.lt"]=String(BigInt(before)*1000000000n);
+   let chosen=null,bars=null,historyError=null;
+   for(const candidate of candidates){
+    const result=await marketChartFetch("/futures/v1/aggs/"+encodeURIComponent(candidate.ticker),aggregateParams);
+    if(result.ok&&result.results.length){
+     chosen=candidate;bars=result;break;
+    }
+    if(!result.ok){
+     historyError=result.code;
+     // Entitlement and provider failures must be surfaced rather than hidden as
+     // "no candles", especially immediately after a paid-plan renewal.
+     if(result.code==="AUTH_OR_ENTITLEMENT"||result.code==="RATE_LIMIT"||result.code==="TIMEOUT"||
+        result.code==="NETWORK_ERROR"||result.code==="COOLDOWN")
+      return jsonResponse(res,503,{error:"FUTURES_BARS_UNAVAILABLE",reason:result.code});
+    }
+   }
+   if(!chosen||!bars){
+    return jsonResponse(res,historical?200:503,historical?
+     {product,contract:contractRaw||candidates[0]?.ticker||"",period,source:"MASSIVE_FUTURES",candles:[],hasMore:false,historyEnd:true,updatedAt:new Date().toISOString()}:
+     {error:"FUTURES_BARS_UNAVAILABLE",reason:historyError||"NO_BARS"});
+   }
    const items=bars.results.map(x=>{
     let time;try{time=Number(BigInt(String(x.window_start))/1000000000n)}catch{return null}
     const open=Number(x.open),high=Number(x.high),low=Number(x.low),close=Number(x.close),volume=Number(x.volume||0);
@@ -407,12 +442,12 @@ http.createServer(async (req,res)=>{
        open<=0||close<=0||high<Math.max(open,close)||low>Math.min(open,close)||volume<0)return null;
     return {time,open,high,low,close,volume};
    }).filter(Boolean).sort((a,b)=>a.time-b.time).filter((x,i,all)=>!i||x.time!==all[i-1].time);
-   if(!items.length)return jsonResponse(res,503,{error:"FUTURES_BARS_EMPTY"});
+   if(!items.length)return jsonResponse(res,historical?200:503,historical?{product,contract:chosen.ticker,period,source:"MASSIVE_FUTURES",candles:[],hasMore:false,historyEnd:true,updatedAt:new Date().toISOString()}:{error:"FUTURES_BARS_EMPTY"});
    const latest=items[items.length-1],oldMs=Date.now()-latest.time*1000;
    return jsonResponse(res,200,{product,contract:chosen.ticker,period,source:"MASSIVE_FUTURES",
     quote:{price:latest.close,asOf:new Date(latest.time*1000).toISOString(),ageSeconds:Math.max(0,Math.floor(oldMs/1000)),
      fresh:oldMs<180000,previousClose:items.length>1?items[items.length-2].close:null},
-    candles:items,updatedAt:new Date().toISOString()});
+    candles:items,hasMore:historical&&items.length>=Number(aggregateParams.limit),updatedAt:new Date().toISOString()});
   }
   if(url.pathname==="/api/economic-calendar"){
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
