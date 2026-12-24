@@ -107,9 +107,9 @@ async function state(userId){
  await ensure();
  const [orders,positions]=await Promise.all([
  pool.query("SELECT * FROM hf_futures_internal_orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200",[userId]),
- pool.query("SELECT * FROM hf_futures_internal_positions WHERE user_id=$1 AND state='OPEN' ORDER BY opened_at DESC LIMIT 150",[userId])
+ pool.query("SELECT * FROM hf_futures_internal_positions WHERE user_id=$1 AND state='OPEN' ORDER BY opened_at DESC",[userId])
  ]);
- return {executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
+ return {accountId:String(userId),executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
 }
 async function executeInTransaction(c,userId,o,q){
  // Reconcile a missing wallet only from verified historical ledger entries.
