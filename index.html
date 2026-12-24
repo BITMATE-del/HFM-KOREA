@@ -512,11 +512,13 @@ function syncTradingState(){
   }
   const x=core.value;
   const futuresInternal=futures.status==='fulfilled'?futures.value:(tradingState.lastFutures||{orders:[],positions:[]});
+  // Preserve readiness from the preceding poll so recovery from a failed
+  // futures-account request triggers a full UI refresh and re-enables controls.
+  const priorFuturesReady=tradingState.futuresReady;
+  const previouslyLoaded=tradingState.loaded;
+  const priorAccountError=tradingState.error;
   tradingState.futuresReady=futures.status==='fulfilled';
   if(!tradingState.futuresReady)console.warn('HFM_FUTURES_STATE_RETRY',String(futures.reason?.message||futures.reason).slice(0,80));
-  const previouslyLoaded=tradingState.loaded;
-  const priorFuturesReady=tradingState.futuresReady;
-  const priorAccountError=tradingState.error;
   const oldSnapshot=tradingState.snapshot;
   const newSnapshot=JSON.stringify({orders:x.orders,positions:x.positions,fills:x.fills,wallet:x.wallet,futuresOrders:futuresInternal.orders,futuresPositions:futuresInternal.positions});
   data.cash=Number(x.wallet?.futuresBalance||0);
