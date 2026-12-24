@@ -270,9 +270,24 @@ const liveChartStream=futuresLiveStream.createBridge({
  }
 });
 const host="0.0.0.0",port=Number(process.env.PORT||3000);
+const setupName="HFM-HTS-Setup-1.0.0-x64.exe",setupDigest="ec3a9e5a0821222092385e1276f073fb72546a9e01d0394094750ed3536ed545";
+let setupBytes;
+try{
+ const bytes=fs.readFileSync(path.join(root,"installers",setupName));
+ if(require("node:crypto").createHash("sha256").update(bytes).digest("hex")!==setupDigest)throw Error("HASH");
+ setupBytes=bytes;
+ console.log("HFM_HTS_DOWNLOAD_READY",setupName,bytes.length,setupDigest);
+}catch(e){console.error("HFM_HTS_DOWNLOAD_UNAVAILABLE",e.code||"HASH")}
+function htsDownload(req,res){
+ if(!["HEAD","GET"].includes(req.method)){res.writeHead(405,{Allow:"GET, HEAD"});return res.end()}
+ if(!setupBytes){res.writeHead(503,{"Cache-Control":"no-store"});return res.end("Installer unavailable")}
+ res.writeHead(200,{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+setupName+'"',"Content-Length":setupBytes.length,"Cache-Control":"no-cache, no-transform","X-Content-Type-Options":"nosniff","X-Checksum-SHA256":setupDigest});
+ res.end(req.method==="HEAD"?undefined:setupBytes);
+}
 http.createServer(async (req,res)=>{
  try{
   const url=new URL(req.url,"http://localhost");
+  if(url.pathname==="/hts/download")return htsDownload(req,res);
   if(await memberAdmin.route(req,res,url))return;
   if(await stockEngine.route(req,res,url,stockQuote))return;
   if(await stockEvents.route(req,res,url))return;
