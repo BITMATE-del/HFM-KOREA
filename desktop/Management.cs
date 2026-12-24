@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using System.IO;
+using System.Globalization;
+using System.Windows;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+partial class Terminal{
+ static bool isolated;
+ bool enhanced;
+ async Task Verify(){
+ string log=Path.Combine(Path.GetTempPath(),"hfm-verify.txt");
+ Action<string> report=x=>File.AppendAllText(log,x+Environment.NewLine);
+ try{
+ if(!client.BaseAddress.IsLoopback)throw new Exception("Fixture must be local");
+ var auth=await Api("/api/auth/login",new{id="fixture",password="local-only"});
+ owner=S((System.Collections.Generic.Dictionary<string,object>)auth["user"],"id");
+ Desk();UpdateLayout();await LoadBars(false);await ReadQuote();await ReadAccount();
+ if(!Fresh()||!Priced()||!enhanced)throw new Exception("Account/quote "+status.Text+" "+book.Text+" "+hint.Text);
+ report("PASS Login and market data");
+ qty.Text="2";await Place("BUY");
+ if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
+ report("PASS Open two contracts");
+ positions.SelectedIndex=0;qty.Text="1";await Place("PARTIAL");
+ if(holdings.Count!=1||N(holdings[0],"qty")!=1)throw new Exception(notice.Text);
+ report("PASS Partial close");
+ positions.SelectedIndex=0;await Place("CLOSE");
+ if(holdings.Count!=0)throw new Exception(notice.Text);
+ report("PASS Full close");
+ kind.SelectedIndex=1;limit.Text="21000";await Place("BUY");
+ tabs.SelectedIndex=1;orders.SelectedIndex=0;limit.Text="21100";await Manage("amend");
+ if(S(history[0],"status")!="HELD"||N(history[0],"limitPrice")!=21100)throw new Exception(notice.Text);
+ orders.SelectedIndex=0;await Place("CANCEL");
+ if(S(history[0],"status")!="CANCELLED")throw new Exception(notice.Text);
+ report("PASS Limit amend and cancellation");
+ kind.SelectedIndex=0;tabs.SelectedIndex=0;await Place("SELL");
+ positions.SelectedIndex=0;sl.Text="22005";tp.Text="21990";await Manage("protect");
+ if(N(holdings[0],"sl")!=22005)throw new Exception(notice.Text);
+ await Api("/fixture/trigger");await ReadAccount();
+ if(holdings.Count!=0||!(bool)(await Api("/fixture/verify"))["ok"])throw new Exception("Unreconciled");
+ report("PASS Short OCO and wallet");
+ Application.Current.Shutdown(0);
+ }catch(Exception ex){report(ex.ToString()+" "+notice.Text);Application.Current.Shutdown(2);}
+ }
+ decimal? Bound(TextBox t){if(string.IsNullOrWhiteSpace(t.Text))return null;return decimal.Parse(t.Text,NumberStyles.AllowDecimalPoint,Inv);}
+ async Task Manage(string mode){
+ if(!enhanced||sending||busy||!Fresh()||unresolved!=""){notice.Text="계좌 및 주문 상태를 확인하세요.";return;}
+ bool amend=mode=="amend";var item=(amend?orders:positions).SelectedItem;
+ if(item==null||tabs.SelectedIndex!=(amend?1:0)){notice.Text="주문 또는 보유 행을 선택하세요.";return;}
+ var id=(string)item.GetType().GetProperty("ID").GetValue(item,null);
+ var r=(amend?history:holdings).FirstOrDefault(x=>S(x,"id")==id);
+ if(r==null||Code!=S(r,"symbol")||(amend&&S(r,"status")!="HELD")||(mode!="clear"&&!Priced())){notice.Text="선택 종목 · 호가 · 주문 상태를 확인하세요.";return;}
+ int n=(int)N(r,"qty");decimal? price=null,loss=null,gain=null;
+ try{
+ if(amend){price=Bound(limit);n=int.Parse(qty.Text);if(!(price>0)||n<1||n>100)throw new Exception();}
+ if(mode=="protect"){loss=Bound(sl);gain=Bound(tp);if(!loss.HasValue&&!gain.HasValue)throw new Exception();}
+ }catch{notice.Text="가격과 계약 수를 확인하세요.";return;}
+ string sym=Code,month=bookContract,key=Guid.NewGuid().ToString();
+ var msg=sym+" "+S(r,"side")+" "+n+"계약   "+(amend?"지정가 정정 "+price:mode=="clear"?"예약 해제":"손절 "+loss+"  익절 "+gain+"\n추가 진입분 포함 잔량 전체 시장가 청산 · 시세 지연 시 체결가 차이 가능");
+ if(!isolated&&MessageBox.Show(msg,"내부 주문 확인",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+ if(!Fresh()||sending||sym!=Code||(mode!="clear"&&(!Priced()||bookContract!=month)))return;
+ sending=true;
+ try{
+ using(var marker=new FileStream(PendingFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){var bytes=System.Text.Encoding.UTF8.GetBytes(key);marker.Write(bytes,0,bytes.Length);marker.Flush(true);}
+ var result=await Api("/api/futures/internal/manage",new{mode,id,key,symbol=sym,contract=month,qty=n,expectedQty=(int)N(r,"qty"),sl=loss,tp=gain,limitPrice=price});
+ if(!(bool)result["ok"])throw new Exception();File.Delete(PendingFile);notice.Text="처리 완료   "+msg;
+ }catch(Exception e){unresolved=key;notice.Text="처리 내역 재확인   "+Error(e);}
+ finally{sending=false;await ReadAccount();}
+ }
+}

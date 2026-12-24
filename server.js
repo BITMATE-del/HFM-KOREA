@@ -520,6 +520,13 @@ setInterval(async()=>{
  }catch(error){console.warn("FUTURES_STOP_OUT_WORKER",String(error.code||error.message).slice(0,95))}
  finally{stopOutBusy=false}
 },12000).unref();
+let exitBusy=false;
+setInterval(async()=>{
+ if(exitBusy||process.env.MASSIVE_FUTURES_PAID!=="true")return;
+ exitBusy=true;
+ try{await futuresInternal.ensure();await futuresInternal.risk.scan(executionQuote)}catch(e){console.warn("HTS_PROTECTION_CHECK_FAILED",e.code)}
+ finally{exitBusy=false}
+},3000).unref();
 let pendingMatcherBusy=false;
 setInterval(async()=>{
  if(pendingMatcherBusy||process.env.MASSIVE_FUTURES_PAID!=="true")return;

@@ -1,0 +1,23 @@
+name: HTS Windows full verification
+on:
+  push:
+    branches: [hts/windows-release-1224]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - shell: pwsh
+        run: ./desktop/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HFM-HTS-Windows-x64
+          path: desktop/out/*.exe
+          if-no-files-found: error
