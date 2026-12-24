@@ -320,6 +320,11 @@ http.createServer(async (req,res)=>{
     return jsonResponse(res,503,{error:"STOCK_DATA_UNAVAILABLE",symbol});
    }
   }
+  if(url.pathname==="/api/hts/release"&&req.method==="GET"){
+   const {HFM_HTS_VERSION:version,HFM_HTS_URL:url,HFM_HTS_SHA256:sha256}=process.env;
+   const available=/^\d+\.\d+\.\d+$/.test(version||"")&&/^([a-f0-9]{64})$/i.test(sha256||"")&&String(url||"").startsWith("https://github.com/BITMATE-del/HFM-KOREA/releases/download/");
+   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:false});
+  }
   if(url.pathname==="/api/futures/top-of-book"){
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
    const member=await appApi.auth(req);
@@ -520,6 +525,13 @@ setInterval(async()=>{
  }catch(error){console.warn("FUTURES_STOP_OUT_WORKER",String(error.code||error.message).slice(0,95))}
  finally{stopOutBusy=false}
 },12000).unref();
+let exitBusy=false;
+setInterval(async()=>{
+ if(exitBusy||process.env.MASSIVE_FUTURES_PAID!=="true")return;
+ exitBusy=true;
+ try{await futuresInternal.ensure();await futuresInternal.risk.scan(executionQuote)}catch(e){console.warn("HTS_PROTECTION_CHECK_FAILED",e.code)}
+ finally{exitBusy=false}
+},3000).unref();
 let pendingMatcherBusy=false;
 setInterval(async()=>{
  if(pendingMatcherBusy||process.env.MASSIVE_FUTURES_PAID!=="true")return;
