@@ -33,14 +33,14 @@ async function route(req,res,url){
   if(path==="/api/trading/state"&&m==="GET"){
    const [orders,positions,fills,wallet,internalStocks]=await Promise.all([
     pool.query("SELECT * FROM hf_orders WHERE user_id=$1 ORDER BY id DESC LIMIT 150",[u.id]),
-    pool.query("SELECT * FROM hf_positions WHERE user_id=$1 ORDER BY id DESC LIMIT 150",[u.id]),
+    pool.query("SELECT * FROM hf_positions WHERE user_id=$1 AND (state='OPEN' OR id IN (SELECT id FROM hf_positions WHERE user_id=$1 ORDER BY id DESC LIMIT 150)) ORDER BY id DESC",[u.id]),
     pool.query("SELECT * FROM hf_fills WHERE user_id=$1 ORDER BY id DESC LIMIT 150",[u.id]),
     pool.query("SELECT futures_balance,stocks_balance FROM hf_wallets WHERE user_id=$1",[u.id]),
     stockEngine.state(u.id)
    ]);
    const stockOrders=internalStocks.orders.map(o=>({id:o.id,symbol:o.symbol,product:"STOCKS",side:o.side,type:"MARKET",qty:o.qty,limitPrice:null,status:"FILLED",reason:"INTERNAL_MARKET_REFERENCE",createdAt:o.createdAt,updatedAt:o.createdAt,fillPrice:o.priceKrw,realizedPnlKrw:o.realizedPnlKrw,feeKrw:o.feeKrw}));
    const stockPositions=internalStocks.positions.map(p=>({id:"STOCK:"+p.symbol,symbol:p.symbol,product:"STOCKS",side:"BUY",qty:p.qty,entry:p.avgPrice,costKrw:p.costKrw,state:"OPEN",openedAt:p.updatedAt}));
-   send(res,200,{executionEnabled:false,internalStockExecutionEnabled:internalStocks.enabled,marketDataReady:false,
+   send(res,200,{accountId:String(u.id),executionEnabled:false,internalStockExecutionEnabled:internalStocks.enabled,marketDataReady:false,
     orders:[...stockOrders,...orders.rows.map(dto)],positions:[...stockPositions,...positions.rows.map(x=>({id:String(x.id),symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),product:x.product,state:x.state}))],
     fills:fills.rows.map(x=>({id:String(x.id),symbol:x.symbol,qty:x.qty,price:Number(x.price),feeKrw:String(x.fee_krw)})),
     wallet:{futuresBalance:String(wallet.rows[0]?.futures_balance||0),stocksBalance:String(wallet.rows[0]?.stocks_balance||0)}});return true;
