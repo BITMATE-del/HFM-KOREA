@@ -48,7 +48,7 @@ class Terminal:Window {
  readonly TextBox qty=Input("1",82),limit=Input("",120);
  readonly Plot chart=new Plot();
  readonly TabControl tabs=new TabControl{Height=245};
- string owner="",contract="",snapshot="",quoted="",unresolved="";
+ string bookContract="",owner="",contract="",snapshot="",quoted="",unresolved="";
  bool busy,sending,dead,quoteBusy,chartBusy;
  int generation,tick;
  DateTime verified=DateTime.MinValue,quoteAt=DateTime.MinValue;
@@ -73,7 +73,7 @@ class Terminal:Window {
  sign.Click+=async(s,e)=>{
  if(!sign.IsEnabled)return; sign.IsEnabled=false;
  try{msg.Text="인증 중";var auth=await Api("/api/auth/login",new{id=id.Text.Trim(),password=password.Password});
- owner=S((Dict)auth["user"],"id");if(owner=="")throw new Exception();password.Clear();Desk();Start();}
+ owner=S((Dict)auth["user"],"id");if(owner==""||!owner.All(char.IsDigit))throw new Exception();password.Clear();Desk();Start();}
  catch(Exception ex){msg.Text="로그인 실패   "+Error(ex);password.Clear();sign.IsEnabled=true;}};
  var p=new StackPanel{Width=330,VerticalAlignment=VerticalAlignment.Center};
  foreach(var x in new UIElement[]{Label("HFM   /   FUTURES",24),msg,Label("회원 아이디"),id,Label("비밀번호"),password,sign})p.Children.Add(x);Content=p;
@@ -107,13 +107,19 @@ class Terminal:Window {
  PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F5)Refresh();if(e.Key==Key.F6)tabs.SelectedIndex=0;if(e.Key==Key.F7)tabs.SelectedIndex=1;};
  Closing+=(s,e)=>{if(sending){e.Cancel=true;return;}try{Directory.CreateDirectory(Dir);File.WriteAllLines(Pref,new[]{Code,Tf,((int)tabs.Height).ToString()});}catch{}};
  }
- void Start(){clock.Tick+=(s,e)=>{if(dead)return;tick++;if(tick%2==0){Account();Quote();}if(tick%30==0)Bars(false);if(!Fresh())status.Text="계좌 확인 중 · 마지막 조회 기준";if(!Priced())book.Text="호가 지연 · 주문 정지";};clock.Start();Change();Account();}
+ string PendingFile{get{return Path.Combine(Dir,"pending-"+owner+".txt");}}
+ void Start(){
+ try{
+ Directory.CreateDirectory(Dir);
+ if(File.Exists(PendingFile)){unresolved=File.ReadAllText(PendingFile);if(unresolved=="")unresolved="미확인";notice.Text="직전 주문 결과 확인 필요 · 자동 재전송 중지   "+unresolved;tabs.SelectedIndex=1;}
+ }catch{unresolved="저장소 오류";notice.Text="로컬 주문 상태 확인 실패";}
+ clock.Tick+=(s,e)=>{if(dead)return;tick++;if(tick%2==0){Account();Quote();}if(tick%30==0)Bars(false);if(!Fresh())status.Text="계좌 확인 중 · 마지막 조회 기준";if(!Priced())book.Text="호가 지연 · 주문 정지";};clock.Start();Change();Account();}
  bool Fresh(){return !dead&&(DateTime.UtcNow-verified).TotalSeconds<8;}
- bool Priced(){return quoted==Code&&(DateTime.UtcNow-quoteAt).TotalSeconds<12&&(DateTime.UtcNow-quoteAt).TotalSeconds>=-1;}
+ bool Priced(){return quoted==Code&&bookContract!=""&&bookContract==contract&&(DateTime.UtcNow-quoteAt).TotalSeconds<12&&(DateTime.UtcNow-quoteAt).TotalSeconds>=-1;}
  void Refresh(){if(!dead){Account();Quote();Bars(false);}}
- void Change(){generation++;stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);Live(generation,stream.Token);}
+ void Change(){generation++;cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);Live(generation,stream.Token);}
  void Older(){if(chart.Data.Count>0)Bars(true);}
- void Detach(){var copy=new Plot{Data=chart.Data};var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>copy.InvalidateVisual();timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
+ void Detach(){var copy=new Plot{Data=chart.Data,Entries=chart.Entries};int g=generation;var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>{if(g!=generation){w.Title="조회 시점 고정   /   "+w.Title;timer.Stop();return;}copy.Data=chart.Data;copy.Entries=chart.Entries;copy.InvalidateVisual();};timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
  async void Account(){
  if(busy||sending||dead)return;busy=true;
  try{
@@ -144,7 +150,7 @@ class Terminal:Window {
  if(!(bool)q["available"]||S(q,"product")!=Code||N(q,"ageSeconds")>=12)throw new Exception();
  bid=N((Dict)q["bid"],"price");ask=N((Dict)q["ask"],"price");
  if(bid<=0||ask<bid)throw new Exception();
- quoteAt=DateTimeOffset.Parse(S(q,"asOf"),Inv).UtcDateTime;quoted=Code;
+ quoteAt=DateTimeOffset.Parse(S(q,"asOf"),Inv).UtcDateTime;quoted=Code;bookContract=S(q,"contract");
  book.Text=Priced()?"매도 "+ask+"\n매수 "+bid:"지연 · 주문 정지";
  }catch{if(g==generation){quoted="";book.Text="호가 지연 · 주문 정지";}}
  finally{quoteBusy=false;if(g!=generation&&!dead)Quote();}}
@@ -182,7 +188,7 @@ class Terminal:Window {
  catch{}if(!token.IsCancellationRequested)await Task.Delay(3500);
  }}
  void Review(){if(unresolved==""||!Fresh())return;
- if(MessageBox.Show("주문과 체결 내역을 대조했습니까? 자동 재전송하지 않습니다.\n"+unresolved,"확인 필요",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes){unresolved="";notice.Text="잠금 해제 · 자동 재주문 없음";}}
+ if(MessageBox.Show("주문과 체결 내역을 대조했습니까? 자동 재전송하지 않습니다.\n"+unresolved,"확인 필요",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes){try{File.Delete(PendingFile);}catch{notice.Text="잠금 저장 파일 확인 필요";return;}unresolved="";notice.Text="잠금 해제 · 자동 재주문 없음";}}
  async void Trade(string action){
  if(sending||dead)return;
  if(!Fresh()||unresolved!=""){notice.Text="계좌 상태 및 이전 주문 결과를 먼저 확인하세요.";return;}
@@ -201,14 +207,19 @@ class Terminal:Window {
  if(type=="LIMIT"){decimal v;decimal unit=code=="CL"?0.01m:code.EndsWith("GC")?0.1m:0.25m;
  if(!decimal.TryParse(limit.Text,NumberStyles.AllowDecimalPoint,Inv,out v)||v<=0||v%unit!=0){notice.Text="지정가 호가 단위   "+unit;return;}price=v;}}
  if(!cancel&&!Priced()){notice.Text="시세 지연으로 주문을 중지했습니다.";return;}
- string summary=code+"   "+(cancel?"주문 취소":close?"전량 청산":"신규 진입")+"   "+(side=="BUY"?"매수":"매도")+"   "+n+"계약   "+(cancel?id:price.HasValue?price.ToString():"시장가");
+ string submittedContract=bookContract;string summary=code+" "+(cancel?"":submittedContract)+"   "+(cancel?"주문 취소":close?"전량 청산":"신규 진입")+"   "+(side=="BUY"?"매수":"매도")+"   "+n+"계약   "+(cancel?id:price.HasValue?price.ToString():"시장가");
  if(MessageBox.Show(summary+"\n내부 모의체결 · 주문을 진행할까요?","주문 확인",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
- if(busy||!Fresh()||(!cancel&&(!Priced()||code!=Code))){notice.Text="계좌 또는 호가 갱신 중입니다. 다시 확인하세요.";return;}
+ if(busy||!Fresh()||(!cancel&&(!Priced()||code!=Code||submittedContract!=bookContract))){notice.Text="계좌 또는 호가 갱신 중입니다. 다시 확인하세요.";return;}
+ try{
+ using(var marker=new FileStream(PendingFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+ var bytes=System.Text.Encoding.UTF8.GetBytes(cancel?id:key);marker.Write(bytes,0,bytes.Length);marker.Flush(true);}
+ }catch{notice.Text="다른 주문 확인 중 또는 로컬 기록 실패 · 주문 전송 중지";return;}
  sending=true;verified=DateTime.MinValue;notice.Text="처리 중   "+summary;
  try{
  var result=cancel?await Api("/api/futures/internal/cancel",new{id=id}):await Api("/api/futures/internal/order",new{action=close?"CLOSE":"OPEN",symbol=code,qty=n,side=side,requestKey=key,type=type,limitPrice=price,positionId=close?id:null});
  if(!(bool)result["ok"])throw new Exception();
  notice.Text=summary+"   "+(cancel?"취소 완료":S((Dict)result["order"],"status")+"   "+S((Dict)result["order"],"id"));
+ File.Delete(PendingFile);
  }catch(Exception ex){unresolved=cancel?id:key;notice.Text="재전송 중지 · 주문 내역 확인   "+Error(ex)+"   "+unresolved;tabs.SelectedIndex=1;}
  finally{sending=false;Account();}}
  public class Bar{
