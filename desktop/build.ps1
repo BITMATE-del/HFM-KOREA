@@ -23,10 +23,12 @@ try {
   if($p.ExitCode){throw "Installer failed $($p.ExitCode)"}
   if((Get-FileHash "$dir\HfmTerminal.exe").Hash -ne (Get-FileHash 'bin/Release/net48/HfmTerminal.exe').Hash){throw 'Binary mismatch'}
   Write-Host 'PASS Installed binary verified'
-  $app=Start-Process "$dir\HfmTerminal.exe" -ArgumentList '--isolated-check' -PassThru
+  foreach($flags in @("--isolated-check","--isolated-check --resume")){
+  $app=Start-Process "$dir\HfmTerminal.exe" -ArgumentList $flags -PassThru
   if(!$app.WaitForExit(90000)){$app.Kill();throw 'HTS timeout'}
   Get-Content "$env:TEMP\hfm-verify.txt"
   if($app.ExitCode){throw "HTS verification failed $($app.ExitCode)"}
+  }
   $p=Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
   if($p.ExitCode -or (Test-Path "$dir\HfmTerminal.exe")){throw 'Uninstall failed'}
   Write-Host 'PASS Removed installed HTS'

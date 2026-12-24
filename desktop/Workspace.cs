@@ -25,7 +25,8 @@ partial class Terminal{
  var wrap=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
  Action switchTheme=()=>{Background=light?B("#e9eff6"):B("#0c1525");panel.Background=light?Brushes.White:B("#14243b");Theme(root);};
  var side=System.Windows.Controls.Dock.Right;
- var bar=Row(layout,Btn("분할 열기",Wall),studies,Btn("테마",()=>{light=!light;switchTheme();}),Btn("주문창 이동",()=>{side=side==System.Windows.Controls.Dock.Right?System.Windows.Controls.Dock.Left:System.Windows.Controls.Dock.Right;DockPanel.SetDock(wrap,side);}),Btn("내역 확대",()=>tabs.Height=tabs.Height>=325?180:tabs.Height+55));
+ var drawing=Select(new[]{"이동","수평선","추세선","피보나치"});drawing.SelectionChanged+=(s,e)=>chart.SetTool(drawing.SelectedIndex);
+ var bar=Row(layout,Btn("분할 열기",Wall),studies,drawing,Btn("선 지우기",chart.ClearLines),Btn("테마",()=>{light=!light;switchTheme();}),Btn("주문창 이동",()=>{side=side==System.Windows.Controls.Dock.Right?System.Windows.Controls.Dock.Left:System.Windows.Controls.Dock.Right;DockPanel.SetDock(wrap,side);}),Btn("내역 확대",()=>tabs.Height=tabs.Height>=325?180:tabs.Height+55));
  Dock(root,bar,System.Windows.Controls.Dock.Top);Dock(root,wrap,side);
  studies.SelectionChanged+=(s,e)=>{chart.Study=studies.SelectedIndex;chart.InvalidateVisual();};
  var prefs=Path.Combine(Dir,"display-"+owner+".txt");

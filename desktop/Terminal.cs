@@ -62,7 +62,7 @@ partial class Terminal:Window {
  ServicePointManager.DefaultConnectionLimit=12;
  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
  var app=new Application();
- isolated=args.Contains("--isolated-check");
+ isolated=args.Contains("--isolated-check");restartCheck=isolated&&args.Contains("--resume");
  var win=new Terminal();
  if(args.Length==0)win.Loaded+=async(s,e)=>{Directory.CreateDirectory(Dir);await win.Updates();};
  if(isolated){win.client.BaseAddress=new Uri("http://127.0.0.1:18467");win.Loaded+=async(s,e)=>await win.Verify();}
@@ -121,7 +121,7 @@ partial class Terminal:Window {
  bool Fresh(){return !dead&&(DateTime.UtcNow-verified).TotalSeconds<8;}
  bool Priced(){return quoted==Code&&bookContract!=""&&bookContract==contract&&(DateTime.UtcNow-quoteAt).TotalSeconds<12&&(DateTime.UtcNow-quoteAt).TotalSeconds>=-1;}
  void Refresh(){if(!dead){Account();Quote();Bars(false);}}
- void Change(){generation++;daily.Clear();chart.TickMode=Tf=="tick";cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);if(period.SelectedIndex<4)Live(generation,stream.Token);}
+ void Change(){generation++;chart.ClearLines();daily.Clear();chart.TickMode=Tf=="tick";cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);if(period.SelectedIndex<4)Live(generation,stream.Token);}
  void Older(){if(chart.Data.Count>0)Bars(true);}
  void Detach(){var copy=new Plot{Data=chart.Data,Entries=chart.Entries,TickMode=chart.TickMode,Study=chart.Study,Light=light};int g=generation;var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>{if(g!=generation){w.Title="조회 시점 고정   /   "+w.Title;timer.Stop();return;}copy.Data=chart.Data;copy.Entries=chart.Entries;copy.InvalidateVisual();};timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
  async void Account(){await ReadAccount();}
@@ -240,7 +240,7 @@ partial class Terminal:Window {
  public Bar(double v,double size){O=C=L=H=v;V=size;}
  public Bar(Dict x){O=(double)N(x,"open");H=(double)N(x,"high");L=(double)N(x,"low");C=(double)N(x,"close");V=(double)N(x,"volume");}
  public void Add(Bar b,long sec){Seen=sec;C=b.C;H=Math.Max(H,b.H);L=Math.Min(L,b.L);V+=b.V;}}
- class Plot:FrameworkElement{
+ partial class Plot:FrameworkElement{
  public SortedDictionary<long,Bar> Data=new SortedDictionary<long,Bar>();
  public double[] Entries=new double[0];
  public int Offset,Modes=1,Study; public bool Light,TickMode;
@@ -249,7 +249,7 @@ partial class Terminal:Window {
  public Plot(){
  ClipToBounds=true;Cursor=Cursors.Cross;
  MouseWheel+=(s,e)=>{count=Math.Max(20,Math.Min(450,count+(e.Delta<0?10:-10)));InvalidateVisual();};
- MouseLeftButtonDown+=(s,e)=>{start=e.GetPosition(this);origin=Offset;CaptureMouse();};
+ MouseLeftButtonDown+=(s,e)=>{start=e.GetPosition(this);if(ClickLine(start))return;origin=Offset;CaptureMouse();};
  MouseLeftButtonUp+=(s,e)=>ReleaseMouseCapture();
  MouseLeave+=(s,e)=>{pointer.X=-1;InvalidateVisual();};
  MouseMove+=(s,e)=>{pointer=e.GetPosition(this);if(IsMouseCaptured)Offset=Math.Max(0,Math.Min(Data.Count-10,origin+(int)((pointer.X-start.X)*count/Math.Max(1,ActualWidth-90))));InvalidateVisual();};}
@@ -279,6 +279,7 @@ partial class Terminal:Window {
  double mean=0,sq=0;for(int k=i-19;k<=i;k++){var v=list[k].Value.C;mean+=v/20;sq+=v*v/20;}
  double band=2*Math.Sqrt(Math.Max(0,sq-mean*mean));
  for(int j=0;j<(Modes==1?1:3);j++){var p=new Point(x,Y(mean+(j==0?0:j==1?band:-band)));if(i>19)d.DrawLine(new Pen(j==0?Gold:Muted,1),points[j],p);points[j]=p;}}}
+ DrawLines(d,list,Y,min,max,dx,w,h);
  foreach(double entry in Entries)if(entry>=min&&entry<=max){d.DrawLine(new Pen(Mint,1),new Point(0,Y(entry)),new Point(w,Y(entry)));Txt(d,"AVG "+entry,w-110,Y(entry)-16,Mint);}
  if(Study>0&&ActualHeight>260&&list.Length>35){
  var values=StudyValues(Data.Take(end).Select(x=>x.Value).ToArray(),Study).Skip(begin).ToArray();

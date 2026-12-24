@@ -6,7 +6,7 @@ using System.Windows;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 partial class Terminal{
- static bool isolated;
+ static bool isolated,restartCheck;
  bool enhanced;
  async Task Verify(){
  string log=Path.Combine(Path.GetTempPath(),"hfm-verify.txt");
@@ -18,11 +18,14 @@ partial class Terminal{
  Desk();UpdateLayout();await LoadBars(false);await ReadQuote();await ReadAccount();
  if(!Fresh()||!Priced()||!enhanced)throw new Exception("Account/quote "+status.Text+" "+book.Text+" "+hint.Text);
  report("PASS Login and market data");
+ if(!restartCheck){
  for(int i=1;i<=4;i++){studies.SelectedIndex=i;chart.InvalidateVisual();UpdateLayout();}
  layout.SelectedIndex=3;Wall();await Task.Delay(800);wall.UpdateLayout();if(((System.Windows.Controls.Primitives.UniformGrid)wall.Content).Children.Count!=16)throw new Exception("Grid");wall.Close();report("PASS 16 panels");await ReadQuote();await ReadAccount();
  qty.Text="2";await Place("BUY");
  if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
  report("PASS Open two contracts");
+ File.WriteAllText(Path.Combine(Path.GetTempPath(),"hts-position-id"),S(holdings[0],"id"));Application.Current.Shutdown(0);return;}
+ if(holdings.Count!=1||N(holdings[0],"qty")!=2||S(holdings[0],"id")!=File.ReadAllText(Path.Combine(Path.GetTempPath(),"hts-position-id")))throw new Exception("Restart mismatch");report("PASS Restart with same position ID and quantity");
  string original=S(holdings[0],"id");await Api("/fixture/offline");
  for(int i=0;i<100;i++){await ReadAccount();if(Fresh()||holdings.Count!=1||S(holdings[0],"id")!=original)throw new Exception("Disconnect state loss");}
  await Api("/fixture/online");await ReadAccount();await ReadQuote();if(!Fresh()||S(holdings[0],"id")!=original)throw new Exception("Restore");report("PASS 100 broken responses and recovery");

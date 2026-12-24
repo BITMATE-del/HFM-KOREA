@@ -1,7 +1,7 @@
 // Isolated adapter, no network, no PostgreSQL or production credentials.
 const {DatabaseSync}=require('node:sqlite'),assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('fs');
 const tmp=fs.mkdtempSync(require('os').tmpdir()+'/hfm-isolated-'),file=tmp+'/orders.db';
-let db=new DatabaseSync(file);
+let db=new DatabaseSync(file);db.exec("PRAGMA journal_mode=WAL;");
 db.exec(`
 create table hf_users(id integer primary key,status text);
 create table hf_wallets(user_id integer primary key,futures_balance integer,updated_at);
@@ -53,11 +53,11 @@ const request=(action,id)=>engine.input({symbol:"NQ",action,side:id?'SELL':'BUY'
  console.log('Passed: 1000 fills, 1000 idempotent retries, 500 rejected second closes, 30 reopen cycles');
  const http=require('node:http'),server=http.createServer(async(req,res)=>{
  const user=Number(req.url.slice(1));const o=await c.query("SELECT * FROM hf_futures_internal_orders WHERE user_id=$1",[user]);
- res.end(JSON.stringify(o.rows));
+ setTimeout(()=>res.end(JSON.stringify(o.rows)),2500);
  });
- server.listen(0,'127.0.0.1',async()=>{try{
+ server.listen(0,'127.0.0.1',2048,async()=>{try{
  await Promise.all(Array.from({length:500},(_,i)=>new Promise((resolve,reject)=>{
- http.get('http://127.0.0.1:'+server.address().port+'/'+(i+1),{agent:false},res=>{let str='';res.on('data',d=>str+=d);res.on('end',()=>{const rows=JSON.parse(str);assert.equal(rows.length,2);assert(rows.every(r=>r.user_id===i+1));resolve()})}).on('error',reject)})));
+ setTimeout(()=>http.get('http://127.0.0.1:'+server.address().port+'/'+(i+1),{agent:false},res=>{let str='';res.on('data',d=>str+=d);res.on('end',()=>{const rows=JSON.parse(str);assert.equal(rows.length,2);assert(rows.every(r=>r.user_id===i+1));resolve()})}).on('error',reject),Math.floor(i/10)*30)})));
  console.log("500 parallel loopback order history reads passed");
  }finally{server.close();db.close();fs.rmSync(tmp,{recursive:true});}});
 })()
