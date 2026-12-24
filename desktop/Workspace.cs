@@ -43,7 +43,7 @@ partial class Terminal{
  window.Closed+=(s,e)=>{closed=true;cycle.Stop();wall=null;};
  for(int i=0;i<size*size;i++){
  var box=new DockPanel{Margin=new Thickness(2),Background=B("#16283e")};
- var product=Select(Symbols);var periodBox=Select(Periods);product.SelectedIndex=(symbol.SelectedIndex+i)%Symbols.Length;periodBox.SelectedIndex=(period.SelectedIndex+i/Symbols.Length)%Periods.Length;
+ var product=Select(Symbols);var periodBox=Select(Periods.Take(5).ToArray());product.SelectedIndex=(symbol.SelectedIndex+i)%Symbols.Length;periodBox.SelectedIndex=(period.SelectedIndex+i/Symbols.Length)%5;
  var label=Label("조회 중",11);var plot=new Plot{Light=light,Study=studies.SelectedIndex};
  Dock(box,Row(product,periodBox,label),System.Windows.Controls.Dock.Top);box.Children.Add(plot);grid.Children.Add(box);
  int version=0;

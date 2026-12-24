@@ -19,7 +19,7 @@ using Timer=System.Windows.Threading.DispatcherTimer;
 partial class Terminal:Window {
  static readonly string[] Symbols={"NQ","MNQ","ES","MES","GC","MGC","CL"};
  static readonly int[] Multipliers={20,2,50,5,100,10,1000};
- static readonly string[] Periods={"1min","5min","15min","1hour","1session"};
+ static readonly string[] Periods={"1min","5min","15min","1hour","1session","week","month","second","tick"};
  static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=8388608};
  static readonly string Dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HfmTerminal");
@@ -42,7 +42,7 @@ partial class Terminal:Window {
  static string Money(decimal d){return d.ToString("#,0.##",Inv);}
  static string Time(string iso){return DateTimeOffset.Parse(iso,Inv).ToOffset(TimeSpan.FromHours(9)).ToString("MM-dd HH:mm:ss");}
  static List<Dict> Rows(Dict o,string key){return ((System.Collections.IEnumerable)o[key]).Cast<Dict>().ToList();}
- readonly ComboBox symbol=Select(Symbols),period=Select(new[]{"1분","5분","15분","1시간","일봉"}),kind=Select(new[]{"시장가","지정가"});
+ readonly ComboBox symbol=Select(Symbols),period=Select(new[]{"1분","5분","15분","1시간","일봉","주봉","월봉","1초","틱"}),kind=Select(new[]{"시장가","지정가"});
  readonly TextBlock status=Label("계좌 확인 중",13,"#fbc46a"),cash=Label("예수금  —",15),book=Label("호가 대기",15),hint=Label("시세 확인 중"),notice=Label("F5 새로고침   ·   F6 포지션   ·   F7 주문   ·   휠 확대 / 드래그 이동",12);
  readonly DataGrid positions=Table(),orders=Table();
  readonly TextBox sl=Input("",92),tp=Input("",92);
@@ -64,6 +64,7 @@ partial class Terminal:Window {
  var app=new Application();
  isolated=args.Contains("--isolated-check");
  var win=new Terminal();
+ if(args.Length==0)win.Loaded+=async(s,e)=>{Directory.CreateDirectory(Dir);await win.Updates();};
  if(isolated){win.client.BaseAddress=new Uri("http://127.0.0.1:18467");win.Loaded+=async(s,e)=>await win.Verify();}
  if(args.Contains("--check")){win.Desk();win.Show();win.UpdateLayout();win.Close();return 0;}
  return app.Run(win);}
@@ -103,7 +104,7 @@ partial class Terminal:Window {
  Dock(root,tabs,System.Windows.Controls.Dock.Bottom);
  var panel=new StackPanel{Width=259,Margin=new Thickness(10,3,0,3),Background=B("#14243b")};
  limit.IsEnabled=false;kind.SelectionChanged+=(s,e)=>limit.IsEnabled=kind.SelectedIndex==1;
- foreach(var x in new UIElement[]{Label("0201    주문",16),book,Row(Label("유형"),kind),Row(Label("계약"),qty),Row(Label("가격"),limit),Row(Btn("매수 진입",()=>Trade("BUY"),"#bc384c"),Btn("매도 진입",()=>Trade("SELL"),"#195bcc")),Label("선택한 행 관리",12,"#94b4d9"),Btn("포지션 전량 청산",()=>Trade("CLOSE")),Btn("입력 수량만 부분청산",()=>Trade("PARTIAL")),Row(Btn("미체결 취소",()=>Trade("CANCEL")),Btn("지정가 정정",()=>Manage("amend"))),Label("잔량 전체 · 가격 조건 (OCO)",12),Row(Label("손절"),sl),Row(Label("익절"),tp),Row(Btn("예약 적용",()=>Manage("protect")),Btn("예약 해제",()=>Manage("clear"))),Btn("거래 결과 확인 후 잠금 해제",Review),Label("반대 주문은 별도 진입입니다.",12),Label("평가손익은 선택 종목 예상 순액",12)})panel.Children.Add(x);
+ foreach(var x in new UIElement[]{Label("0201    주문",16),book,Row(Label("유형"),kind),Row(Label("계약"),qty),Row(Label("가격"),limit),Row(Btn("매수 진입",()=>Trade("BUY"),"#bc384c"),Btn("매도 진입",()=>Trade("SELL"),"#195bcc")),Label("선택한 행 관리",12,"#94b4d9"),Btn("포지션 전량 청산",()=>Trade("CLOSE")),Btn("입력 수량만 부분청산",()=>Trade("PARTIAL")),Row(Btn("미체결 취소",()=>Trade("CANCEL")),Btn("지정가 정정",async()=>await Manage("amend"))),Label("잔량 전체 · 가격 조건 (OCO)",12),Row(Label("손절"),sl),Row(Label("익절"),tp),Row(Btn("예약 적용",async()=>await Manage("protect")),Btn("예약 해제",async()=>await Manage("clear"))),Btn("거래 결과 확인 후 잠금 해제",Review),Label("반대 주문은 별도 진입입니다.",12),Label("평가손익은 선택 종목 예상 순액",12)})panel.Children.Add(x);
  Tools(root,panel);
  root.Children.Add(chart);Content=root;
  symbol.SelectionChanged+=(s,e)=>Change();period.SelectionChanged+=(s,e)=>Change();
@@ -116,13 +117,13 @@ partial class Terminal:Window {
  Directory.CreateDirectory(Dir);
  if(File.Exists(PendingFile)){unresolved=File.ReadAllText(PendingFile);if(unresolved=="")unresolved="미확인";notice.Text="직전 주문 결과 확인 필요 · 자동 재전송 중지   "+unresolved;tabs.SelectedIndex=1;}
  }catch{unresolved="저장소 오류";notice.Text="로컬 주문 상태 확인 실패";}
- clock.Tick+=(s,e)=>{if(dead)return;tick++;if(tick%2==0){Account();Quote();}if(tick%30==0)Bars(false);if(!Fresh())status.Text="계좌 확인 중 · 마지막 조회 기준";if(!Priced())book.Text="호가 지연 · 주문 정지";};clock.Start();Change();Account();}
+ clock.Tick+=(s,e)=>{if(dead)return;tick++;if(tick%2==0){Account();Quote();}if(tick%30==0||period.SelectedIndex>=7&&tick%3==0)Bars(false);if(!Fresh())status.Text="계좌 확인 중 · 마지막 조회 기준";if(!Priced())book.Text="호가 지연 · 주문 정지";};clock.Start();Change();Account();}
  bool Fresh(){return !dead&&(DateTime.UtcNow-verified).TotalSeconds<8;}
  bool Priced(){return quoted==Code&&bookContract!=""&&bookContract==contract&&(DateTime.UtcNow-quoteAt).TotalSeconds<12&&(DateTime.UtcNow-quoteAt).TotalSeconds>=-1;}
  void Refresh(){if(!dead){Account();Quote();Bars(false);}}
- void Change(){generation++;cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);Live(generation,stream.Token);}
+ void Change(){generation++;daily.Clear();chart.TickMode=Tf=="tick";cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Quote();Bars(false);if(period.SelectedIndex<4)Live(generation,stream.Token);}
  void Older(){if(chart.Data.Count>0)Bars(true);}
- void Detach(){var copy=new Plot{Data=chart.Data,Entries=chart.Entries};int g=generation;var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>{if(g!=generation){w.Title="조회 시점 고정   /   "+w.Title;timer.Stop();return;}copy.Data=chart.Data;copy.Entries=chart.Entries;copy.InvalidateVisual();};timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
+ void Detach(){var copy=new Plot{Data=chart.Data,Entries=chart.Entries,TickMode=chart.TickMode,Study=chart.Study,Light=light};int g=generation;var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>{if(g!=generation){w.Title="조회 시점 고정   /   "+w.Title;timer.Stop();return;}copy.Data=chart.Data;copy.Entries=chart.Entries;copy.InvalidateVisual();};timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
  async void Account(){await ReadAccount();}
  async Task ReadAccount(){
  if(busy||sending||dead)return;busy=true;
@@ -163,13 +164,16 @@ partial class Terminal:Window {
  async Task LoadBars(bool older){
  if(chartBusy||dead)return;chartBusy=true;var g=generation;
  try{
- var path="/api/futures/market?product="+Code+"&period="+Tf;
- if(older)path+="&before="+chart.Data.First().Key+"&contract="+Uri.EscapeDataString(contract);
+ if(period.SelectedIndex>=7){await MicroBars(g);return;}
+ bool calendar=Tf=="week"||Tf=="month";
+ string bucket=calendar?"1session":Tf;
+ var path="/api/futures/market?product="+Code+"&period="+bucket;
+ if(older)path+="&before="+(calendar?daily.First().Key:chart.Data.First().Key)+"&contract="+Uri.EscapeDataString(contract);
  var r=await Api(path);if(g!=generation)return;
- var next=S(r,"contract");if(next.Length==0||S(r,"product")!=Code||S(r,"period")!=Tf)throw new Exception();
- if(next!=contract){if(older)throw new Exception();contract=next;chart.Data=new SortedDictionary<long,Bar>();}
+ var next=S(r,"contract");if(next.Length==0||S(r,"product")!=Code||S(r,"period")!=bucket)throw new Exception();
+ if(next!=contract){if(older)throw new Exception();contract=next;daily.Clear();chart.Data=new SortedDictionary<long,Bar>();}
  var candles=Rows(r,"candles");
- foreach(var x in candles){var t=(long)N(x,"time");if(!older||!chart.Data.ContainsKey(t))chart.Data[t]=new Bar(x);}
+ foreach(var x in candles){var t=(long)N(x,"time");var source=calendar?daily:chart.Data;if(!older||!source.ContainsKey(t))source[t]=new Bar(x);}if(calendar)CalendarBars();
  hint.Text=contract+"   ·   "+chart.Data.Count+"봉   "+(candles.Count==0?"추가 데이터 없음":"");
  chart.InvalidateVisual();
  }catch{if(g==generation)hint.Text="차트 지연 · 다시 조회 중";}
@@ -232,12 +236,14 @@ partial class Terminal:Window {
  finally{sending=false;await ReadAccount();}}
  public class Bar{
  public double O,H,L,C,V;public long Seen;
+ public Bar Copy(){return (Bar)MemberwiseClone();}
+ public Bar(double v,double size){O=C=L=H=v;V=size;}
  public Bar(Dict x){O=(double)N(x,"open");H=(double)N(x,"high");L=(double)N(x,"low");C=(double)N(x,"close");V=(double)N(x,"volume");}
  public void Add(Bar b,long sec){Seen=sec;C=b.C;H=Math.Max(H,b.H);L=Math.Min(L,b.L);V+=b.V;}}
  class Plot:FrameworkElement{
  public SortedDictionary<long,Bar> Data=new SortedDictionary<long,Bar>();
  public double[] Entries=new double[0];
- public int Offset,Modes=1,Study; public bool Light;
+ public int Offset,Modes=1,Study; public bool Light,TickMode;
  int count=100,origin;Point pointer=new Point(-1,-1),start;
  static readonly Brush Rise=B("#fe6279"),Fall=B("#489bff"),Muted=B("#9db4d0"),Gold=B("#ffca72"),Mint=B("#54d8b4");
  public Plot(){
@@ -247,7 +253,7 @@ partial class Terminal:Window {
  MouseLeftButtonUp+=(s,e)=>ReleaseMouseCapture();
  MouseLeave+=(s,e)=>{pointer.X=-1;InvalidateVisual();};
  MouseMove+=(s,e)=>{pointer=e.GetPosition(this);if(IsMouseCaptured)Offset=Math.Max(0,Math.Min(Data.Count-10,origin+(int)((pointer.X-start.X)*count/Math.Max(1,ActualWidth-90))));InvalidateVisual();};}
- static void Txt(DrawingContext d,string text,double x,double y,Brush b){d.DrawText(new FormattedText(text,Inv,System.Windows.FlowDirection.LeftToRight,new Typeface("Consolas"),12,b),new Point(x,y));}
+ void Txt(DrawingContext d,string text,double x,double y,Brush b){d.DrawText(new FormattedText(text,Inv,System.Windows.FlowDirection.LeftToRight,new Typeface("Consolas"),12,b,VisualTreeHelper.GetDpi(this).PixelsPerDip),new Point(x,y));}
  protected override void OnRender(DrawingContext d){
  double w=ActualWidth-85,h=ActualHeight-58-(Study>0&&ActualHeight>260?66:0);
  d.DrawRectangle(Light?Brushes.White:B("#101d31"),null,new Rect(0,0,ActualWidth,ActualHeight));
@@ -268,7 +274,7 @@ partial class Terminal:Window {
  d.DrawLine(new Pen(ink,1),new Point(x,Y(b.H)),new Point(x,Y(b.L)));
  d.DrawRectangle(ink,null,new Rect(x-bw/2,Math.Min(Y(b.C),Y(b.O)),bw,Math.Max(1,Math.Abs(Y(b.C)-Y(b.O)))));
  double vh=b.V/vol*h*.13;d.DrawRectangle(ink,null,new Rect(x-bw/2,h+28-vh,bw,vh));
- if(i%Math.Max(1,(int)Math.Ceiling(104/dx))==0)Txt(d,DateTimeOffset.FromUnixTimeSeconds(list[i].Key).ToOffset(TimeSpan.FromHours(9)).ToString("MM/dd HH:mm"),x,h+34,Muted);
+ if(i%Math.Max(1,(int)Math.Ceiling(104/dx))==0)Txt(d,DateTimeOffset.FromUnixTimeSeconds(TickMode?list[i].Key/1000000:list[i].Key).ToOffset(TimeSpan.FromHours(9)).ToString(TickMode?"HH:mm:ss":"MM/dd HH:mm"),x,h+34,Muted);
  if(Modes>0&&i>=19){
  double mean=0,sq=0;for(int k=i-19;k<=i;k++){var v=list[k].Value.C;mean+=v/20;sq+=v*v/20;}
  double band=2*Math.Sqrt(Math.Max(0,sq-mean*mean));

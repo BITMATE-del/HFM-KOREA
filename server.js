@@ -320,6 +320,11 @@ http.createServer(async (req,res)=>{
     return jsonResponse(res,503,{error:"STOCK_DATA_UNAVAILABLE",symbol});
    }
   }
+  if(url.pathname==="/api/hts/release"&&req.method==="GET"){
+   const {HFM_HTS_VERSION:version,HFM_HTS_URL:url,HFM_HTS_SHA256:sha256}=process.env;
+   const available=/^\d+\.\d+\.\d+$/.test(version||"")&&/^([a-f0-9]{64})$/i.test(sha256||"")&&String(url||"").startsWith("https://github.com/BITMATE-del/HFM-KOREA/releases/download/");
+   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:false});
+  }
   if(url.pathname==="/api/futures/top-of-book"){
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
    const member=await appApi.auth(req);

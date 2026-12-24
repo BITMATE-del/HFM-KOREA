@@ -19,7 +19,7 @@ const {PGlite}=require('@electric-sql/pglite'),http=require('node:http'),assert=
  await engine.ensure();
  let bid=21999.75;
  const quote=async symbol=>({symbol,bid,ask:bid+.25,asOf:new Date().toISOString(),source:'MASSIVE_FUTURES',licensed:true,marketOpen:true,contract:'NQH7'});
- let serial=Promise.resolve();
+ let serial=Promise.resolve(),offline=false;
  async function handle(req,res){
  const url=new URL(req.url,'http://127.0.0.1'),p=url.pathname;
  const send=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x))};
@@ -29,6 +29,8 @@ const {PGlite}=require('@electric-sql/pglite'),http=require('node:http'),assert=
  assert.deepEqual(JSON.parse(raw),{id:'fixture',password:'local-only'});
  res.setHeader("Set-Cookie","sid="+cookie+"; HttpOnly; Path=/");return send({user:{id:'1'}})}
  if(req.headers.cookie!=='sid='+cookie){res.writeHead(401);return res.end()}
+ if(p==="/fixture/offline"||p==="/fixture/online"){offline=p.endsWith("offline");return send({ok:true})}
+ if(offline&&p.endsWith("internal/state")){res.destroy();return}
  if(await engine.route(req,res,url,quote))return;
  const money=async()=>Number((await db.query('select futures_balance from hf_wallets')).rows[0].futures_balance);
  if(p==='/api/trading/state')return send({accountId:'1',positions:[],wallet:{futuresBalance:await money()}});

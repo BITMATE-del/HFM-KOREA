@@ -23,6 +23,9 @@ partial class Terminal{
  qty.Text="2";await Place("BUY");
  if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
  report("PASS Open two contracts");
+ string original=S(holdings[0],"id");await Api("/fixture/offline");
+ for(int i=0;i<100;i++){await ReadAccount();if(Fresh()||holdings.Count!=1||S(holdings[0],"id")!=original)throw new Exception("Disconnect state loss");}
+ await Api("/fixture/online");await ReadAccount();await ReadQuote();if(!Fresh()||S(holdings[0],"id")!=original)throw new Exception("Restore");report("PASS 100 broken responses and recovery");
  positions.SelectedIndex=0;qty.Text="1";await Place("PARTIAL");
  if(holdings.Count!=1||N(holdings[0],"qty")!=1)throw new Exception(notice.Text);
  report("PASS Partial close");
