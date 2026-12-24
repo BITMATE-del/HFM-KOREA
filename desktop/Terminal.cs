@@ -104,7 +104,7 @@ partial class Terminal:Window {
  var panel=new StackPanel{Width=259,Margin=new Thickness(10,3,0,3),Background=B("#14243b")};
  limit.IsEnabled=false;kind.SelectionChanged+=(s,e)=>limit.IsEnabled=kind.SelectedIndex==1;
  foreach(var x in new UIElement[]{Label("0201    주문",16),book,Row(Label("유형"),kind),Row(Label("계약"),qty),Row(Label("가격"),limit),Row(Btn("매수 진입",()=>Trade("BUY"),"#bc384c"),Btn("매도 진입",()=>Trade("SELL"),"#195bcc")),Label("선택한 행 관리",12,"#94b4d9"),Btn("포지션 전량 청산",()=>Trade("CLOSE")),Btn("입력 수량만 부분청산",()=>Trade("PARTIAL")),Row(Btn("미체결 취소",()=>Trade("CANCEL")),Btn("지정가 정정",()=>Manage("amend"))),Label("잔량 전체 · 가격 조건 (OCO)",12),Row(Label("손절"),sl),Row(Label("익절"),tp),Row(Btn("예약 적용",()=>Manage("protect")),Btn("예약 해제",()=>Manage("clear"))),Btn("거래 결과 확인 후 잠금 해제",Review),Label("반대 주문은 별도 진입입니다.",12),Label("평가손익은 선택 종목 예상 순액",12)})panel.Children.Add(x);
- Dock(root,new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},System.Windows.Controls.Dock.Right);
+ Tools(root,panel);
  root.Children.Add(chart);Content=root;
  symbol.SelectionChanged+=(s,e)=>Change();period.SelectionChanged+=(s,e)=>Change();
  PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F5)Refresh();if(e.Key==Key.F6)tabs.SelectedIndex=0;if(e.Key==Key.F7)tabs.SelectedIndex=1;};
@@ -237,7 +237,7 @@ partial class Terminal:Window {
  class Plot:FrameworkElement{
  public SortedDictionary<long,Bar> Data=new SortedDictionary<long,Bar>();
  public double[] Entries=new double[0];
- public int Offset,Modes=1;
+ public int Offset,Modes=1,Study; public bool Light;
  int count=100,origin;Point pointer=new Point(-1,-1),start;
  static readonly Brush Rise=B("#fe6279"),Fall=B("#489bff"),Muted=B("#9db4d0"),Gold=B("#ffca72"),Mint=B("#54d8b4");
  public Plot(){
@@ -249,15 +249,15 @@ partial class Terminal:Window {
  MouseMove+=(s,e)=>{pointer=e.GetPosition(this);if(IsMouseCaptured)Offset=Math.Max(0,Math.Min(Data.Count-10,origin+(int)((pointer.X-start.X)*count/Math.Max(1,ActualWidth-90))));InvalidateVisual();};}
  static void Txt(DrawingContext d,string text,double x,double y,Brush b){d.DrawText(new FormattedText(text,Inv,System.Windows.FlowDirection.LeftToRight,new Typeface("Consolas"),12,b),new Point(x,y));}
  protected override void OnRender(DrawingContext d){
- double w=ActualWidth-85,h=ActualHeight-58;
- d.DrawRectangle(B("#101d31"),null,new Rect(0,0,ActualWidth,ActualHeight));
+ double w=ActualWidth-85,h=ActualHeight-58-(Study>0&&ActualHeight>260?66:0);
+ d.DrawRectangle(Light?Brushes.White:B("#101d31"),null,new Rect(0,0,ActualWidth,ActualHeight));
  if(w<120||h<80||Data.Count==0){Txt(d,"WAITING FOR DATA",20,20,Muted);return;}
  Offset=Math.Max(0,Math.Min(Offset,Data.Count-1));
  int end=Data.Count-Offset,begin=Math.Max(0,end-count);var list=Data.Skip(begin).Take(end-begin).ToArray();
  double dx=w/list.Length,max=list.Max(x=>x.Value.H),min=list.Min(x=>x.Value.L),vol=Math.Max(1,list.Max(x=>x.Value.V));
  double range=Math.Max(max-min,.01);min-=range*.06;max+=range*.06;
  Func<double,double> Y=v=>32+(max-v)/(max-min)*h*.79;
- var grid=new Pen(B("#24344e"),1);
+ var grid=new Pen(B(Light?"#d6e1ee":"#24344e"),1);
  for(int i=0;i<6;i++){double v=min+(max-min)*i/5;d.DrawLine(grid,new Point(0,Y(v)),new Point(w,Y(v)));Txt(d,v.ToString("0.00"),w+6,Y(v)-7,Muted);}
  int selected=pointer.X>=0&&pointer.X<w?(int)(pointer.X/dx):list.Length-1;
  selected=Math.Min(selected,list.Length-1);var focus=list[selected].Value;
@@ -274,6 +274,16 @@ partial class Terminal:Window {
  double band=2*Math.Sqrt(Math.Max(0,sq-mean*mean));
  for(int j=0;j<(Modes==1?1:3);j++){var p=new Point(x,Y(mean+(j==0?0:j==1?band:-band)));if(i>19)d.DrawLine(new Pen(j==0?Gold:Muted,1),points[j],p);points[j]=p;}}}
  foreach(double entry in Entries)if(entry>=min&&entry<=max){d.DrawLine(new Pen(Mint,1),new Point(0,Y(entry)),new Point(w,Y(entry)));Txt(d,"AVG "+entry,w-110,Y(entry)-16,Mint);}
+ if(Study>0&&ActualHeight>260&&list.Length>35){
+ var values=StudyValues(Data.Take(end).Select(x=>x.Value).ToArray(),Study).Skip(begin).ToArray();
+ int first=Math.Max(0,Study==2?26-begin:14-begin);
+ double lo=values.Skip(first).Min(),hi=values.Skip(first).Max();
+ Func<int,Point> at=i=>new Point((i+.5)*dx,h+112-(values[i]-lo)*44/Math.Max(.00001,hi-lo));
+ var pen=new Pen(Light?Brushes.DarkCyan:Mint,1.3);
+ for(int i=first+1;i<values.Length;i++)d.DrawLine(pen,at(i-1),at(i));
+ Txt(d,new[]{"","RSI","MACD","%K","ATR"}[Study],w+5,h+65,Muted);
+ if(selected>=first)Txt(d,values[selected].ToString("0.00"),w+5,h+85,pen.Brush);
+ }
  if(pointer.X>=0&&pointer.X<w){
  var pen=new Pen(Muted,1){DashStyle=DashStyles.Dot};d.DrawLine(pen,new Point(pointer.X,28),new Point(pointer.X,h+29));d.DrawLine(pen,new Point(0,pointer.Y),new Point(w,pointer.Y));
  Txt(d,(max-(pointer.Y-32)*(max-min)/(h*.79)).ToString("0.00"),w+6,pointer.Y,Gold);}

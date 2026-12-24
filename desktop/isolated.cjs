@@ -36,12 +36,13 @@ const {PGlite}=require('@electric-sql/pglite'),http=require('node:http'),assert=
  if(p==='/api/futures/market')return send({product:url.searchParams.get('product'),contract:'NQH7',period:url.searchParams.get('period'),candles:Array.from({length:100},(_,i)=>({time:1760000000+i*60,open:21998,close:22000,high:22001,low:21997,volume:3}))});
  if(p==='/fixture/trigger'){bid=22010;await engine.risk.scan(quote);await engine.risk.scan(quote);return send({ok:true})}
  if(p==='/fixture/verify'){
- const st=await engine.state(1);assert.equal(st.positions.length,0);assert.equal(st.orders.filter(o=>o.status==='FILLED').length,4);
+ const st=await engine.state(1);assert.equal(st.positions.length,0);assert.equal(st.orders.filter(o=>o.status==='FILLED').length,5);
  assert.equal(st.orders.filter(o=>o.status==='CANCELLED').length,2);
+ assert.deepEqual(st.orders.filter(o=>o.status==="FILLED").reverse().map(o=>[o.action,o.side,o.qty]),[["OPEN","BUY",2],["CLOSE","SELL",1],["CLOSE","SELL",1],["OPEN","SELL",1],["CLOSE","BUY",1]]);assert.equal(await money(),9683000);
  const ledger=(await db.query("select * from hf_wallet_ledger")).rows;
- assert.equal(ledger.length,4);assert.equal(ledger.reduce((v,r)=>v+Number(r.delta),10000000),await money());
+ assert.equal(ledger.length,5);assert.equal(ledger.reduce((v,r)=>v+Number(r.delta),10000000),await money());
  assert.equal((await db.query("select * from hf_audit where action='HTS_EXIT_TRIGGER'")).rows.length,1);
- console.log("PASS Windows installed HTS - 4 fills, 2 cancelled, one OCO, balanced ledger",await money());
+ console.log("PASS Windows installed HTS - 5 fills, 2 cancelled, one OCO, balanced ledger",await money());
  return send({ok:true})}
  res.writeHead(404);res.end()
  }

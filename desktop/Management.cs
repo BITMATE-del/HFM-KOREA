@@ -18,6 +18,8 @@ partial class Terminal{
  Desk();UpdateLayout();await LoadBars(false);await ReadQuote();await ReadAccount();
  if(!Fresh()||!Priced()||!enhanced)throw new Exception("Account/quote "+status.Text+" "+book.Text+" "+hint.Text);
  report("PASS Login and market data");
+ for(int i=1;i<=4;i++){studies.SelectedIndex=i;chart.InvalidateVisual();UpdateLayout();}
+ layout.SelectedIndex=3;Wall();await Task.Delay(800);wall.UpdateLayout();if(((System.Windows.Controls.Primitives.UniformGrid)wall.Content).Children.Count!=16)throw new Exception("Grid");wall.Close();report("PASS 16 panels");await ReadQuote();await ReadAccount();
  qty.Text="2";await Place("BUY");
  if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
  report("PASS Open two contracts");
