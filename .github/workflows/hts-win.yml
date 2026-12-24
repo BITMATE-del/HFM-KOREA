@@ -1,0 +1,20 @@
+name: HTS Windows validation
+on:
+  push:
+    branches: [hts/windows-20261224]
+    paths: ['desktop/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./desktop/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HFM-HTS-Windows-x64
+          path: desktop/out/*.exe
+          if-no-files-found: error
