@@ -482,6 +482,30 @@ http.createServer(async (req,res)=>{
   fs.createReadStream(filepath).pipe(res)
  }catch(err){res.writeHead(400);res.end("Bad Request")}
 }).listen(port,host,()=>{console.log("HFM KOREA Futures web listening on "+port);
+// One read-only reconciliation per startup. Counts only, no member or order identifiers.
+setTimeout(async()=>{
+ let c;
+ try{
+  c=await appApi.pool.connect();
+  await c.query("BEGIN READ ONLY");
+  await c.query("SET LOCAL statement_timeout = '4000ms'");
+  const {rows}=await c.query(`WITH filled AS (
+    SELECT * FROM hf_futures_internal_orders WHERE status='FILLED'
+  ), exposure AS (
+    SELECT user_id,symbol,CASE WHEN action='OPEN' THEN side WHEN side='BUY' THEN 'SELL' ELSE 'BUY' END direction,
+      CASE WHEN action='OPEN' THEN qty ELSE -qty END delta FROM filled
+    UNION ALL SELECT user_id,symbol,side,-qty FROM hf_futures_internal_positions WHERE state='OPEN'
+  ) SELECT
+   (SELECT count(*) FROM (SELECT 1 FROM exposure GROUP BY user_id,symbol,direction HAVING sum(delta)<>0) a) AS qty_mismatches,
+   (SELECT count(*) FROM filled f LEFT JOIN hf_wallet_ledger l ON l.futures_order_id=f.id AND l.user_id=f.user_id WHERE l.futures_order_id IS NULL) AS missing_ledger,
+   (SELECT count(*) FROM hf_futures_internal_positions p LEFT JOIN filled f ON f.id=p.close_order_id AND f.position_id=p.id AND f.user_id=p.user_id AND f.action='CLOSE' WHERE p.state='CLOSED' AND f.id IS NULL) AS unmatched_closes,
+   (SELECT count(*) FROM hf_futures_internal_positions WHERE state='OPEN') AS open_rows,
+   (SELECT count(*) FROM filled WHERE action='CLOSE' AND created_at>now()-interval '24 hours') AS closes_24h,
+   (SELECT count(*) FROM hf_audit WHERE action='FUTURES_AUTO_LIQUIDATION' AND created_at>now()-interval '24 hours') AS stopouts_24h`);
+  console.log("HFM_POSITION_CHECK",JSON.stringify(rows[0]));
+ }catch(e){console.warn("HFM_POSITION_CHECK_FAILED",e.code||"UNAVAILABLE")}
+ finally{if(c){try{await c.query("ROLLBACK")}catch{c.release(true);return}c.release()}}
+},10000).unref();
 const stopOutWorker=futuresAutoLiquidation.createWorker({
  pool:appApi.pool,ensure:futuresInternal.ensure,quoteProvider:executionQuote
 });
