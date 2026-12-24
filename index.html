@@ -84,6 +84,13 @@ const toast=(message)=>{const box=$('#toast-stack');const el=document.createElem
 const priceState=Object.fromEntries(symbols.map((s,i)=>[s.id,{price:s.price,base:s.price,step:i*2}]));
 const stockFeed={quotes:Object.create(null),bars:Object.create(null),errors:Object.create(null),pending:new Set(),lastRequest:Object.create(null)};
 const futuresFeed={quotes:Object.create(null),bars:Object.create(null),pending:new Set(),historyPending:new Set(),historyExhausted:new Set(),historyView:Object.create(null),top:Object.create(null),topPending:new Set(),topLast:Object.create(null),displayDepth:Object.create(null),lastRequest:Object.create(null),errors:Object.create(null)};
+// Chrome 96 / older Android WebViews do not implement AbortSignal.timeout().
+function timeoutSignal(ms){
+ if(typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
+ const controller=new AbortController();
+ setTimeout(()=>controller.abort(),ms);
+ return controller.signal;
+}
 const futuresPeriods={"1분":"1min","5분":"5min","15분":"15min","1시간":"1hour","일봉":"1session"};
 const futuresLiveRecorder=()=>window.HFMFuturesChartLive?.createRecorder?.();
 let futuresChartRecorder=null,futuresChartTradePending=false;
@@ -132,7 +139,7 @@ async function pullFuturesChartTrades(){
  if(!futuresFeed.bars[key]?.candles?.length)return;
  futuresChartTradePending=true;
  try{
-  const r=await fetch("/api/futures/chart-trades?product="+encodeURIComponent(id),{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(5500)});
+  const r=await fetch("/api/futures/chart-trades?product="+encodeURIComponent(id),{cache:"no-store",credentials:"same-origin",signal:timeoutSignal(5500)});
   const d=await r.json().catch(()=>({}));
   if(!r.ok||d.product!==id||!Array.isArray(d.trades))throw Error(d.error||"LIVE_CHART_FEED_UNAVAILABLE");
   if(session.page!=="futures"||session.symbol!==id)return;
@@ -165,7 +172,7 @@ async function pullFuturesMarket(id,tf="1분"){
   }
  },7500);
  try{
-  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(27000)});
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period,{cache:"no-store",credentials:"same-origin",signal:timeoutSignal(27000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok||result.product!==id||!Array.isArray(result.candles)||!result.candles.length||!(result.quote?.price>0))throw Error(result.error||"QUOTE_UNAVAILABLE");
   const cached=futuresFeed.bars[key];
@@ -208,7 +215,7 @@ async function jumpToFuturesHistory(){
  const btn=$('[data-futures-history-jump]');
  futuresFeed.historyPending.add(key);if(btn){btn.disabled=true;btn.textContent="조회 중"}
  try{
-  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before,{cache:"no-store",credentials:"same-origin",signal:timeoutSignal(30000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.reason||result.error||"HISTORY_UNAVAILABLE");
   if(!result.candles?.length){toast("선택한 날짜의 과거봉이 없습니다.");return}
@@ -227,7 +234,7 @@ async function loadOlderFuturesBars(){
  try{
   // Preserve the existing contract throughout historical pagination.
   const pinned=old.contract?"&contract="+encodeURIComponent(old.contract):"";
-  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before+pinned,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
+  const r=await fetch("/api/futures/market?product="+encodeURIComponent(id)+"&period="+period+"&before="+before+pinned,{cache:"no-store",credentials:"same-origin",signal:timeoutSignal(30000)});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.reason||result.error||"HISTORY_UNAVAILABLE");
   if(!Array.isArray(result.candles)||!result.candles.length){futuresFeed.historyExhausted.add(key+"|"+old.contract+"|"+before);return}
@@ -297,7 +304,7 @@ function resolveHeldStockNames(){
   const known=stockUI.names[code]||symbols.find(s=>s.id===code&&s.name!==code)?.name;
   if(known||stockNameLookupPending.has(code)||Date.now()-(stockNameLookupAttempt[code]||0)<60000)continue;
   stockNameLookupAttempt[code]=Date.now();stockNameLookupPending.add(code);
-  fetch('/api/stocks/catalog?q='+encodeURIComponent(code),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)})
+  fetch('/api/stocks/catalog?q='+encodeURIComponent(code),{cache:'no-store',credentials:'same-origin',signal:timeoutSignal(12000)})
    .then(r=>{if(!r.ok)throw Error('CATALOG_UNAVAILABLE');return r.json()})
    .then(result=>{
     const found=(Array.isArray(result.items)?result.items:[]).find(item=>String(item.code)===code&&typeof item.name==='string'&&item.name.trim()&&item.name!==code);
@@ -490,7 +497,7 @@ function syncTradingState(){
  if(tradingState.pending){tradingState.recheck=true;return}
  tradingState.pending=true;
  const stateRequest=async path=>{
-  const response=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(9500)});
+  const response=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:timeoutSignal(9500)});
   const value=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(value.error||'ACCOUNT_HTTP_'+response.status);
   return value;
