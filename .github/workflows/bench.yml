@@ -1,0 +1,20 @@
+name: Paired isolated account benchmark
+on:
+  push:
+    branches: [qa/hts-perf-1225]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --prefix "$RUNNER_TEMP/bench" @electric-sql/pglite@0.3.14
+      - run: |
+          export NODE_PATH="$RUNNER_TEMP/bench/node_modules"
+          node compare.cjs prior
+          node compare.cjs futures-internal-engine
