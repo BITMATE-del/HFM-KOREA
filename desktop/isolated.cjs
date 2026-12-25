@@ -44,6 +44,11 @@ const {PGlite}=require('@electric-sql/pglite'),http=require('node:http'),assert=
  const ledger=(await db.query("select * from hf_wallet_ledger")).rows;
  assert.equal(ledger.length,5);assert.equal(ledger.reduce((v,r)=>v+Number(r.delta),10000000),await money());
  assert.equal((await db.query("select * from hf_audit where action='HTS_EXIT_TRIGGER'")).rows.length,1);
+ const samples=[];
+ for(let i=0;i<50;i++){
+ const t=performance.now();const check=await engine.state(1);assert.equal(check.wallet.futuresBalance,"9683000");assert.equal(check.positions.length,0);samples.push(performance.now()-t);
+ }
+ console.log("PASS snapshot p95 ms",samples.sort((a,b)=>a-b)[47]);
  const dump=await db.dumpDataDir();
  const recovered=new PGlite({loadDataDir:dump});
  for(const name of ['hf_wallets','hf_wallet_ledger','hf_futures_internal_positions','hf_futures_internal_orders','hf_audit']){

@@ -51,6 +51,20 @@ partial class Terminal {
  if(!(bool)ver["available"])return;
  var current=Assembly.GetExecutingAssembly();
  if(new Version(S(ver,"version"))<=current.GetName().Version)return;
+ if(S(ver,"channel")=="download"){
+ var next=new Version(S(ver,"version"));
+ var downloads=Path.Combine(Dir,"Downloads");Directory.CreateDirectory(downloads);
+ var dest=Path.Combine(downloads,"HFM-HTS-"+next+"-x64.exe");
+ if(!File.Exists(dest)){
+ using(var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){MaxResponseContentBufferSize=33554432,Timeout=TimeSpan.FromSeconds(60)}){
+ var payload=await http.GetByteArrayAsync("https://hfm-ft.com/hts/download");
+ using(var sha=SHA256.Create()){
+ if(!string.Equals(BitConverter.ToString(sha.ComputeHash(payload)).Replace("-",""),S(ver,"sha256"),StringComparison.OrdinalIgnoreCase))return;}
+ var tmp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";File.WriteAllBytes(tmp,payload);File.Move(tmp,dest);
+ }}
+ if(!dead&&owner==""&&MessageBox.Show("새 버전 "+next+" 다운로드 완료. 설치 파일 폴더를 열까요?","HTS",MessageBoxButton.YesNo)==MessageBoxResult.Yes)Process.Start(new ProcessStartInfo(downloads){UseShellExecute=true});
+ return;
+ }
  var thumb=new X509Certificate2(X509Certificate.CreateFromSignedFile(current.Location)).Thumbprint;
  if(!await Task.Run(()=>SignedBy(current.Location,thumb)))return;
  var link=new Uri(S(ver,"url"));
