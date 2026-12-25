@@ -16,7 +16,9 @@ const DDL=[
  "ALTER TABLE hf_futures_internal_positions DROP CONSTRAINT IF EXISTS hf_futures_internal_positions_qty_check",
  "ALTER TABLE hf_futures_internal_positions ADD CONSTRAINT hf_futures_internal_positions_qty_check CHECK(qty BETWEEN 1 AND 10000)",
  "ALTER TABLE hf_futures_internal_orders DROP CONSTRAINT IF EXISTS hf_futures_internal_orders_qty_check",
- "ALTER TABLE hf_futures_internal_orders ADD CONSTRAINT hf_futures_internal_orders_qty_check CHECK(qty BETWEEN 1 AND 10000)",require("./hts-risk").ddl
+ "ALTER TABLE hf_futures_internal_orders ADD CONSTRAINT hf_futures_internal_orders_qty_check CHECK(qty BETWEEN 1 AND 10000)",require("./hts-risk").ddl,
+ "CREATE INDEX IF NOT EXISTS hf_orders_member_recent ON hf_futures_internal_orders(user_id,created_at DESC,id DESC)",
+ "CREATE INDEX IF NOT EXISTS hf_hts_audit_ref ON hf_audit(actor_id,target,action)"
 ];
 let ready=null;
 const MAX_TOTAL_QTY=10000;
@@ -105,11 +107,14 @@ function quotePrice(o,q){return o.side==="BUY"?q.ask:q.bid}
 function serializeOrder(x){return {id:x.id,action:x.action,symbol:x.symbol,side:x.side,qty:x.qty,type:x.order_type,limitPrice:x.limit_price===null?null:Number(x.limit_price),status:x.status,fillPrice:x.fill_price===null?null:Number(x.fill_price),feeKrw:String(x.fee_krw),realizedPnlKrw:x.realized_pnl_krw===null?null:String(x.realized_pnl_krw),createdAt:x.created_at,updatedAt:x.updated_at}}
 async function state(userId){
  await ensure();
- const [orders,positions]=await Promise.all([
- pool.query("SELECT * FROM hf_futures_internal_orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200",[userId]),
- pool.query("SELECT p.*,e.sl,e.tp,e.contract AS protection_contract FROM hf_futures_internal_positions p LEFT JOIN hf_hts_exit e ON e.position_id=p.id WHERE p.user_id=$1 AND p.state='OPEN' ORDER BY p.opened_at DESC",[userId])
- ]);
- return {htsVersion:1,accountId:String(userId),executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),sl:x.sl,tp:x.tp,protectionContract:x.protection_contract,openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
+ const row=(await pool.query(`SELECT w.futures_balance::text AS balance,
+ (SELECT json_agg(o) FROM (SELECT id,action,symbol,side,qty,order_type,limit_price,status,fill_price,fee_krw,realized_pnl_krw,created_at,updated_at FROM hf_futures_internal_orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 200) o) AS orders,
+ (SELECT json_agg(t) FROM (SELECT p.id,p.symbol,p.side,p.qty,p.entry_price,p.opened_at,p.margin_krw,p.state,e.sl,e.tp,e.contract AS protection_contract FROM hf_futures_internal_positions p LEFT JOIN hf_hts_exit e ON e.position_id=p.id WHERE p.user_id=$1 AND p.state='OPEN' ORDER BY p.opened_at DESC) t) AS positions,
+ (SELECT json_agg(l) FROM (SELECT id::text,symbol,side,qty,entry_price AS entry,product,state FROM hf_positions WHERE user_id=$1 AND product='FUTURES' AND state='OPEN') l) AS legacy
+ FROM hf_wallets w WHERE user_id=$1`,[userId])).rows[0];
+ if(row?.balance==null)fail("WALLET_RECOVERY_REQUIRED");
+ const orders={rows:row.orders||[]},positions={rows:row.positions||[]};
+ return {htsVersion:1,accountId:String(userId),wallet:{futuresBalance:row.balance},legacy:row.legacy||[],executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),sl:x.sl,tp:x.tp,protectionContract:x.protection_contract,openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
 }
 async function executeInTransaction(c,userId,o,q){
  // Reconcile a missing wallet only from verified historical ledger entries.
@@ -222,6 +227,19 @@ async function route(req,res,url,quoteProvider){
   await ensure();
   if(req.method!=="GET"&&req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)fail("ORIGIN_MISMATCH");
   const u=await auth(req);if(!u){send(res,401,{error:"LOGIN_REQUIRED"});return true}
+  if(url.pathname==="/api/futures/internal/journal"&&req.method==="GET"){
+   const rows=(await pool.query(`SELECT o.id,o.updated_at AS time,o.symbol,o.side,o.action,o.qty,o.fill_price AS price,o.fee_krw AS fee,
+   l.delta::text AS delta,l.balance_after::text AS balance,o.position_id,
+   CASE WHEN o.action='OPEN' THEN 'OPEN'
+    WHEN EXISTS(SELECT 1 FROM hf_audit WHERE actor_id=$1 AND target=o.id::text AND action='FUTURES_AUTO_LIQUIDATION') THEN 'STOP_OUT'
+    WHEN a.detail->>'reason' IN ('SL','TP') THEN a.detail->>'reason'
+    WHEN p.close_order_id=o.id THEN 'CLOSE' ELSE 'PARTIAL' END AS reason
+   FROM hf_futures_internal_orders o LEFT JOIN hf_wallet_ledger l ON l.futures_order_id=o.id AND l.user_id=o.user_id
+   LEFT JOIN hf_futures_internal_positions p ON p.id=o.position_id AND p.user_id=o.user_id
+   LEFT JOIN hf_audit a ON a.actor_id=o.user_id AND a.action='HTS_EXIT_TRIGGER' AND a.target=o.position_id::text AND a.detail->>'token'=o.request_key::text
+   WHERE o.user_id=$1 AND o.status='FILLED' ORDER BY o.updated_at DESC,o.id LIMIT 5001`,[u.id])).rows;
+   send(res,200,{accountId:String(u.id),truncated:rows.length>5000,rows:rows.slice(0,5000)});return true;
+  }
   if(url.pathname==="/api/futures/internal/manage"&&req.method==="POST"){
    const result=await risk.command(u.id,await read(req),quoteProvider);send(res,200,{ok:true,...result});return true;
   }

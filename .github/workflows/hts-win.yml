@@ -1,0 +1,44 @@
+name: HTS Windows full verification
+on:
+  push:
+    branches: ['qa/hts11-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node risk.test.cjs
+      - run: node isolate.cjs
+      - shell: pwsh
+        run: ./desktop/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HTS-${{ matrix.os }}
+          path: desktop/out/*.exe
+          if-no-files-found: error
+  desktop11:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: HTS-windows-latest
+          path: desktop/out
+      - shell: pwsh
+        run: ./desktop/arm.ps1
