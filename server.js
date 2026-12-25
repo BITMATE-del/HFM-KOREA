@@ -270,7 +270,8 @@ const liveChartStream=futuresLiveStream.createBridge({
  }
 });
 const host="0.0.0.0",port=Number(process.env.PORT||3000);
-const setupName="HFM-HTS-Setup-1.0.0-x64.exe",setupDigest="ec3a9e5a0821222092385e1276f073fb72546a9e01d0394094750ed3536ed545";
+const oldName="HFM-HTS-Setup-1.0.0-x64.exe",oldHash="ec3a9e5a0821222092385e1276f073fb72546a9e01d0394094750ed3536ed545";
+const setupName="HFM-HTS-Setup-1.1.0-x64.exe",setupDigest="459718eaa22c4806cb034b1839ef39c9276fe126a71579f730efd0687561d6b6";
 let setupBytes;
 try{
  const bytes=fs.readFileSync(path.join(root,"installers",setupName));
@@ -278,7 +279,7 @@ try{
  setupBytes=bytes;
  console.log("HFM_HTS_DOWNLOAD_READY",setupName,bytes.length,setupDigest);
 }catch(e){console.error("HFM_HTS_DOWNLOAD_UNAVAILABLE",e.code||"HASH")}
-function htsDownload(req,res){
+function htsDownload(req,res,setupName,setupBytes,setupDigest){
  if(!["HEAD","GET"].includes(req.method)){res.writeHead(405,{Allow:"GET, HEAD"});return res.end()}
  if(!setupBytes){res.writeHead(503,{"Cache-Control":"no-store"});return res.end("Installer unavailable")}
  res.writeHead(200,{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+setupName+'"',"Content-Length":setupBytes.length,"Cache-Control":"no-cache, no-transform","X-Content-Type-Options":"nosniff","X-Checksum-SHA256":setupDigest});
@@ -287,7 +288,11 @@ function htsDownload(req,res){
 http.createServer(async (req,res)=>{
  try{
   const url=new URL(req.url,"http://localhost");
-  if(url.pathname==="/hts/download")return htsDownload(req,res);
+  if(url.pathname==="/hts/download")return htsDownload(req,res,setupName,setupBytes,setupDigest);
+  if(url.pathname==="/hts/previous"){
+   const prior=fs.readFileSync(path.join(root,"installers",oldName));
+   return htsDownload(req,res,oldName,require("node:crypto").createHash("sha256").update(prior).digest("hex")===oldHash?prior:null,oldHash)
+  }
   if(await memberAdmin.route(req,res,url))return;
   if(await stockEngine.route(req,res,url,stockQuote))return;
   if(await stockEvents.route(req,res,url))return;
@@ -338,7 +343,7 @@ http.createServer(async (req,res)=>{
   if(url.pathname==="/api/hts/release"&&req.method==="GET"){
    const {HFM_HTS_VERSION:version,HFM_HTS_URL:url,HFM_HTS_SHA256:sha256}=process.env;
    const available=/^\d+\.\d+\.\d+$/.test(version||"")&&/^([a-f0-9]{64})$/i.test(sha256||"")&&String(url||"").startsWith("https://github.com/BITMATE-del/HFM-KOREA/releases/download/");
-   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:false});
+   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:!!setupBytes,version:"1.1.0",channel:"download",sha256:setupDigest});
   }
   if(url.pathname==="/api/futures/top-of-book"){
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
