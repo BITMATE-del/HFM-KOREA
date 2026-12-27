@@ -15,25 +15,6 @@ partial class Terminal{
  readonly ComboBox studies=Select(new[]{"지표 없음","RSI 14","MACD","스토캐스틱","ATR 14"});
  readonly SemaphoreSlim slots=new SemaphoreSlim(3);
  Window wall;
- void Theme(DependencyObject node){
- if(node is TextBlock && ((TextBlock)node).Parent is StackPanel)((TextBlock)node).Foreground=light?B("#172d47"):B("#dae4f5");
- if(node is Plot){((Plot)node).Light=light;((Plot)node).InvalidateVisual();return;}
- if(node is DataGrid||node is Button||node is ComboBox||node is TextBox)return;
- for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)Theme(VisualTreeHelper.GetChild(node,i));
- }
- void Tools(DockPanel root,StackPanel panel){
- var wrap=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
- Action switchTheme=()=>{Background=light?B("#e9eff6"):B("#0c1525");panel.Background=light?Brushes.White:B("#14243b");Theme(root);};
- var side=System.Windows.Controls.Dock.Right;
- var drawing=Select(new[]{"이동","수평선","추세선","피보나치"});drawing.SelectionChanged+=(s,e)=>chart.SetTool(drawing.SelectedIndex);
- var bar=Row(layout,Btn("분할 열기",Wall),studies,drawing,Btn("선 지우기",chart.ClearLines),Btn("테마",()=>{light=!light;switchTheme();}),Btn("주문창 이동",()=>{side=side==System.Windows.Controls.Dock.Right?System.Windows.Controls.Dock.Left:System.Windows.Controls.Dock.Right;DockPanel.SetDock(wrap,side);}),Btn("내역 확대",()=>tabs.Height=tabs.Height>=325?180:tabs.Height+55));
- Dock(root,bar,System.Windows.Controls.Dock.Top);Dock(root,wrap,side);
- studies.SelectionChanged+=(s,e)=>{chart.Study=studies.SelectedIndex;chart.InvalidateVisual();};
- var prefs=Path.Combine(Dir,"display-"+owner+".txt");
- try{if(!isolated){var lines=File.ReadAllLines(prefs);light=lines[0]=="True";layout.SelectedIndex=Math.Max(0,Math.Min(3,int.Parse(lines[1])));studies.SelectedIndex=Math.Max(0,Math.Min(4,int.Parse(lines[2])));if(lines[3]=="Left")side=System.Windows.Controls.Dock.Left;DockPanel.SetDock(wrap,side);}}catch{}
- Dispatcher.BeginInvoke(DispatcherPriority.Loaded,switchTheme);
- Closing+=(s,e)=>{if(isolated||sending)return;try{Directory.CreateDirectory(Dir);File.WriteAllLines(prefs,new[]{light.ToString(),layout.SelectedIndex.ToString(),studies.SelectedIndex.ToString(),side.ToString()});}catch{}};
- }
  void Wall(){
  if(wall!=null)wall.Close();
  int size=1+layout.SelectedIndex;
@@ -43,7 +24,7 @@ partial class Terminal{
  var cycle=new TimerAlias{Interval=TimeSpan.FromSeconds(30)};
  window.Closed+=(s,e)=>{closed=true;cycle.Stop();wall=null;};
  for(int i=0;i<size*size;i++){
- var box=new DockPanel{Margin=new Thickness(2),Background=B("#16283e")};
+ var box=Tone(new DockPanel{Margin=new Thickness(2)},BackgroundProperty,"panel");
  var product=Select(Symbols);var periodBox=Select(Periods.Take(5).ToArray());product.SelectedIndex=(symbol.SelectedIndex+i)%Symbols.Length;periodBox.SelectedIndex=(period.SelectedIndex+i/Symbols.Length)%5;
  var label=Label("조회 중",11);var plot=new Plot{Light=light,Study=studies.SelectedIndex};
  Dock(box,Row(product,periodBox,label),System.Windows.Controls.Dock.Top);box.Children.Add(plot);grid.Children.Add(box);
@@ -65,7 +46,7 @@ partial class Terminal{
  product.SelectionChanged+=change;periodBox.SelectionChanged+=change;
  cycle.Tick+=(s,e)=>fetch();fetch();
  }
- window.Show();cycle.Start();
+ Tone(window,BackgroundProperty,"base");window.Show();cycle.Start();
  }
  static double[] Series(double[] data,int n){
  double a=2.0/(n+1);var y=new double[data.Length];y[0]=data[0];

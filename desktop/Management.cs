@@ -19,6 +19,12 @@ partial class Terminal{
  if(!Fresh()||!Priced()||!enhanced)throw new Exception("Account/quote "+status.Text+" "+book.Text+" "+hint.Text);
  report("PASS Login and market data");
  if(!restartCheck){
+ for(int m=0;m<5;m++){if(m==3)continue;modeBox.SelectedIndex=m;light=!light;ApplyTheme();UpdateLayout();if(chart.ActualWidth<120||rightCard.ActualWidth<250)throw new Exception("Layout "+m+" "+chart.ActualWidth);}
+ modeBox.SelectedIndex=1;UseBook(true);if(kind.SelectedIndex!=1||Bound(limit)!=ask)throw new Exception("Book click");kind.SelectedIndex=0;limit.Clear();
+ Go("0203");if(filterBox.SelectedIndex!=1)throw new Exception("Filter");Go("0402");Go("0401");
+ report("PASS themes, layouts, book, navigation");
+ }
+ if(!restartCheck){
  for(int i=1;i<=4;i++){studies.SelectedIndex=i;chart.InvalidateVisual();UpdateLayout();}
  layout.SelectedIndex=3;Wall();await Task.Delay(800);wall.UpdateLayout();if(((System.Windows.Controls.Primitives.UniformGrid)wall.Content).Children.Count!=16)throw new Exception("Grid");wall.Close();report("PASS 16 panels");await ReadQuote();await ReadAccount();
  qty.Text="2";await Place("BUY");

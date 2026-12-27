@@ -108,13 +108,14 @@ function serializeOrder(x){return {id:x.id,action:x.action,symbol:x.symbol,side:
 async function state(userId){
  await ensure();
  const row=(await pool.query(`SELECT w.futures_balance::text AS balance,
+ (SELECT COALESCE(SUM(amount),0)::text FROM hf_funding_requests WHERE user_id=$1 AND account='FUTURES' AND kind='WITHDRAW' AND status='PENDING') AS pending_krw,
  (SELECT json_agg(o) FROM (SELECT id,action,symbol,side,qty,order_type,limit_price,status,fill_price,fee_krw,realized_pnl_krw,created_at,updated_at FROM hf_futures_internal_orders WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 200) o) AS orders,
  (SELECT json_agg(t) FROM (SELECT p.id,p.symbol,p.side,p.qty,p.entry_price,p.opened_at,p.margin_krw,p.state,e.sl,e.tp,e.contract AS protection_contract FROM hf_futures_internal_positions p LEFT JOIN hf_hts_exit e ON e.position_id=p.id WHERE p.user_id=$1 AND p.state='OPEN' ORDER BY p.opened_at DESC) t) AS positions,
  (SELECT json_agg(l) FROM (SELECT id::text,symbol,side,qty,entry_price AS entry,product,state FROM hf_positions WHERE user_id=$1 AND product='FUTURES' AND state='OPEN') l) AS legacy
  FROM hf_wallets w WHERE user_id=$1`,[userId])).rows[0];
  if(row?.balance==null)fail("WALLET_RECOVERY_REQUIRED");
  const orders={rows:row.orders||[]},positions={rows:row.positions||[]};
- return {htsVersion:1,accountId:String(userId),wallet:{futuresBalance:row.balance},legacy:row.legacy||[],executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),sl:x.sl,tp:x.tp,protectionContract:x.protection_contract,openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
+ return {htsVersion:1,pendingKrw:row.pending_krw,accountId:String(userId),wallet:{futuresBalance:row.balance},legacy:row.legacy||[],executionEnabled:true,orders:orders.rows.map(serializeOrder),positions:positions.rows.map(x=>({id:x.id,symbol:x.symbol,side:x.side,qty:x.qty,entry:Number(x.entry_price),sl:x.sl,tp:x.tp,protectionContract:x.protection_contract,openedAt:x.opened_at,marginKrw:String(x.margin_krw),state:x.state}))};
 }
 async function executeInTransaction(c,userId,o,q){
  // Reconcile a missing wallet only from verified historical ledger entries.
