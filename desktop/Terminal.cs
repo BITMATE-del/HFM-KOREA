@@ -48,7 +48,7 @@ partial class Terminal:Window {
  readonly TextBox sl=Input("",92),tp=Input("",92);
  readonly TextBox qty=Input("1",82),limit=Input("",120);
  readonly Plot chart=new Plot();
- readonly TabControl tabs=new TabControl{Height=245};
+ readonly TabControl tabs=new TabControl{Height=190};
  string bookContract="",owner="",contract="",snapshot="",quoted="",unresolved="";
  bool busy,sending,dead,quoteBusy,chartBusy;
  int generation,tick;
@@ -177,7 +177,7 @@ partial class Terminal:Window {
  if(bid<=0||ask<bid)throw new Exception();
  quoteAt=DateTimeOffset.Parse(S(q,"asOf"),Inv).UtcDateTime;quoted=Code;bookContract=S(q,"contract");
  CheckPrice();BookView(q);book.Text=Priced()?"매도 "+ask+"\n매수 "+bid:"지연 · 주문 정지";
- }catch{if(g==generation){quoted="";book.Text="호가 지연 · 주문 정지";}}
+ }catch{if(g==generation){quoted="";Pulse();book.Text="호가 지연 · 주문 정지";}}
  finally{quoteBusy=false;if(g!=generation&&!dead)Quote();}}
  async void Bars(bool older){await LoadBars(older);}
  async Task LoadBars(bool older){
@@ -283,7 +283,7 @@ partial class Terminal:Window {
  double range=Math.Max(max-min,.01);min-=range*.06;max+=range*.06;
  Func<double,double> Y=v=>32+(max-v)/(max-min)*h*.79;
  var grid=new Pen(B(Light?"#d6e1ee":"#293142"),1);
- for(int i=0;i<6;i++){double v=min+(max-min)*i/5;d.DrawLine(grid,new Point(0,Y(v)),new Point(w,Y(v)));Txt(d,v.ToString("0.00"),w+6,Y(v)-7,Muted);}
+ for(int i=0;i<6;i++){double v=min+(max-min)*i/5;d.DrawLine(grid,new Point(0,Y(v)),new Point(w,Y(v)));if(Offset!=0||Math.Abs(Y(v)-Y(list[list.Length-1].Value.C))>17)Txt(d,v.ToString("0.00"),w+6,Y(v)-7,Muted);}
  int selected=pointer.X>=0&&pointer.X<w?(int)(pointer.X/dx):list.Length-1;
  selected=Math.Min(selected,list.Length-1);var focus=list[selected].Value;
  Txt(d,"O "+focus.O+"   H "+focus.H+"   L "+focus.L+"   C "+focus.C+"   V "+focus.V+"    "+(Modes==0?"":Modes==1?"MA20":"MA20  BB20"),9,7,Muted);
@@ -293,7 +293,7 @@ partial class Terminal:Window {
  d.DrawLine(new Pen(ink,1),new Point(x,Y(b.H)),new Point(x,Y(b.L)));
  d.DrawRectangle(ink,null,new Rect(x-bw/2,Math.Min(Y(b.C),Y(b.O)),bw,Math.Max(1,Math.Abs(Y(b.C)-Y(b.O)))));
  double vh=b.V/vol*h*.13;d.DrawRectangle(ink,null,new Rect(x-bw/2,h+28-vh,bw,vh));
- if(i%Math.Max(1,(int)Math.Ceiling(104/dx))==0)Txt(d,DateTimeOffset.FromUnixTimeSeconds(TickMode?list[i].Key/1000000:list[i].Key).ToOffset(TimeSpan.FromHours(9)).ToString(TickMode?"HH:mm:ss":"MM/dd HH:mm"),x,h+34,Muted);
+ if(i%Math.Max(1,(int)Math.Ceiling(104/dx))==0&&x<w-80)Txt(d,DateTimeOffset.FromUnixTimeSeconds(TickMode?list[i].Key/1000000:list[i].Key).ToOffset(TimeSpan.FromHours(9)).ToString(TickMode?"HH:mm:ss":"MM/dd HH:mm"),x,h+34,Muted);
  if(Modes>0&&i>=19){
  double mean=0,sq=0;for(int k=i-19;k<=i;k++){var v=list[k].Value.C;mean+=v/20;sq+=v*v/20;}
  double band=2*Math.Sqrt(Math.Max(0,sq-mean*mean));
@@ -310,8 +310,8 @@ partial class Terminal:Window {
  Txt(d,new[]{"","RSI","MACD","%K","ATR"}[Study],w+5,h+65,Muted);
  if(selected>=first)Txt(d,values[selected].ToString("0.00"),w+5,h+85,pen.Brush);
  }
- if(pointer.X>=0&&pointer.X<w){
+ if(pointer.X>=0&&pointer.X<w&&pointer.Y>=30&&pointer.Y<h+29){
  var pen=new Pen(Muted,1){DashStyle=DashStyles.Dot};d.DrawLine(pen,new Point(pointer.X,28),new Point(pointer.X,h+29));d.DrawLine(pen,new Point(0,pointer.Y),new Point(w,pointer.Y));
- Txt(d,(max-(pointer.Y-32)*(max-min)/(h*.79)).ToString("0.00"),w+6,pointer.Y,Gold);}
+ d.DrawRectangle(Light?B("#e0eaf4"):B("#293142"),null,new Rect(w,pointer.Y-9,84,19));Txt(d,(max-(pointer.Y-32)*(max-min)/(h*.79)).ToString("0.00"),w+6,pointer.Y-7,Gold);}
  }}
 }

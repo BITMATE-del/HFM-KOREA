@@ -23,8 +23,6 @@ partial class Terminal{
  modeBox.SelectedIndex=1;UseBook(true);if(kind.SelectedIndex!=1||Bound(limit)!=ask)throw new Exception("Book click");kind.SelectedIndex=0;limit.Clear();
  Go("0203");if(filterBox.SelectedIndex!=1)throw new Exception("Filter");Go("0402");Go("0401");
  WindowState=WindowState.Normal;Width=1440;Height=930;UpdateLayout();await Task.Delay(350);
- var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bmp.Render((System.Windows.Media.Visual)Content);
- var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));using(var targetFile=File.Create(Path.Combine(Path.GetTempPath(),"desk.png")))enc.Save(targetFile);
  report("PASS themes, layouts, book, navigation");
  }
  if(!restartCheck){
@@ -34,6 +32,10 @@ partial class Terminal{
  if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
  if(((HoldingView[])positions.ItemsSource)[0].예상순손익=="—")throw new Exception("Missing mark");
  report("PASS Open two contracts and mark");
+ UpdateLayout();await Task.Delay(300);
+  var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bmp.Render((System.Windows.Media.Visual)Content);
+ var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));using(var targetFile=File.Create(Path.Combine(Path.GetTempPath(),"desk.png")))enc.Save(targetFile);
+
  File.WriteAllText(Path.Combine(Path.GetTempPath(),"hts-position-id"),S(holdings[0],"id"));Application.Current.Shutdown(0);return;}
  if(holdings.Count!=1||N(holdings[0],"qty")!=2||S(holdings[0],"id")!=File.ReadAllText(Path.Combine(Path.GetTempPath(),"hts-position-id")))throw new Exception("Restart mismatch");report("PASS Restart with same position ID and quantity");
  string original=S(holdings[0],"id");await Api("/fixture/offline");

@@ -58,7 +58,7 @@ partial class Terminal{
  double l=free?Math.Min(listWidth,w*.26):Math.Max(166,Math.Min(270,w*.15));
  double r=free?Math.Min(ticketWidth,w*.37):Math.Max(272,Math.Min(385,w*(mode==2?.32:.245)));
  if(mode==2||mode==3)l=0;
- if(mode==0&&w<1190)l=0;
+ if(mode==0)l=0;
  Grid.SetColumn(leftCard,swap?4:0);Grid.SetColumn(rightCard,swap?0:4);
  leftCard.Visibility=l==0?Visibility.Collapsed:Visibility.Visible;
  for(int i=0;i<5;i++){
@@ -69,10 +69,10 @@ partial class Terminal{
  lSplit.Visibility=l==0?Visibility.Collapsed:Visibility.Visible;
  if(launch){if(mode==3){if(layout.SelectedIndex==0)layout.SelectedIndex=1;Wall();}
  else if(wall!=null)wall.Close();
- if(!free)tabs.Height=mode==2?165:mode==1?248:190;}
+ if(!free)tabs.Height=mode==2?165:mode==1?195:158;}
  }
  void ResizeDesk(){
- tabs.Height=Math.Max(112,Math.Min(tabs.Height,Math.Max(112,ActualHeight-460)));
+ tabs.Height=Math.Max(112,Math.Min(tabs.Height,Math.Max(112,ActualHeight-570)));
  ArrangeDesk(false);
  }
  void ToggleSide(){Remember();flipped=!flipped;modeBox.SelectedIndex=4;ArrangeDesk(false);}
@@ -131,10 +131,10 @@ partial class Terminal{
  estimate.Text="증거금  "+Money(n*per)+"원  ·  편도 "+Money(n*1500)+"원\n예상 주문 가능  "+(funds.HasValue&&Fresh()?Math.Min(100,Math.Floor(Math.Max(0,funds.Value)/(per+1500))).ToString():"—")+"계약  /  서버 최종 확인";
  }
  void Pulse(){
- MarkPositions();var valid=Priced();offer.IsEnabled=demand.IsEnabled=valid;
+ MarkPositions();var valid=Priced()&&offer.Tag as string==Code&&demand.Tag as string==Code;offer.IsEnabled=demand.IsEnabled=valid;
  latency.Text=(valid?"호가 "+(DateTime.UtcNow-quoteAt).TotalSeconds.ToString("0.0")+"초 전":"호가 대기")+"   ·   계좌 "+(lastGood==default(DateTime)?"—":lastGood.ToString("HH:mm:ss"));
  Tone(latency,TextBlock.ForegroundProperty,valid&&Fresh()?"accent":"muted");
- if(!valid){offer.Content="매도  —";demand.Content="매수  —";if(quotes.ContainsKey(Code))quotes[Code].Text="시세 대기";}
+ if(!valid){offer.Tag=demand.Tag=null;offer.Content="매도  —";demand.Content="매수  —";if(quotes.ContainsKey(Code))quotes[Code].Text="시세 대기";}
  headPrice.Text=chart.Data.Count==0?Code:Code+"   "+chart.Data.Last().Value.C.ToString("#,0.00",Inv);
  int idx=period.SelectedIndex;timerLabel.Text="";
  if(idx>=0&&idx<4&&chart.Data.Count>0){
@@ -148,8 +148,8 @@ partial class Terminal{
  var a=SizeOf("ask");var b=SizeOf("bid");
  void ShowLevel(Button x,string title,decimal price,decimal size,string color){
  var t=TxtUI(title+"     "+price.ToString("#,0.00",Inv)+"      "+(size<0?"—":size.ToString()+"계약"),14,color);
- var g=new Grid{Width=219};if(a+b>0&&a>=0&&b>=0)g.Children.Add(Tone(new Border{Width=219*(double)(size/(a+b)),HorizontalAlignment=HorizontalAlignment.Left,Opacity=.18},Border.BackgroundProperty,color));
- g.Children.Add(t);x.Content=g;x.IsEnabled=true;
+ x.Padding=new Thickness(1);var g=new Grid{Width=216};if(a+b>0&&a>=0&&b>=0)g.Children.Add(Tone(new Border{Width=219*(double)(size/(a+b)),HorizontalAlignment=HorizontalAlignment.Left,Opacity=.18},Border.BackgroundProperty,color));
+ g.Children.Add(t);x.Content=g;x.Tag=Code;x.IsEnabled=true;
  }
  ShowLevel(offer,"매도",ask,a,"fall");ShowLevel(demand,"매수",bid,b,"rise");
  Sample(Code,bid);Pulse();

@@ -36,14 +36,16 @@ partial class Terminal{
  offer.Click+=(s,e)=>UseBook(true);demand.Click+=(s,e)=>UseBook(false);
  qty.TextChanged+=(s,e)=>Estimate();
  var quick=Strip(new[]{1,2,3,5,10}.Select(n=>ActionBtn(n.ToString(),()=>qty.Text=n.ToString())).ToArray());
- var types=Strip(ActionBtn("시장가",()=>kind.SelectedIndex=0),ActionBtn("지정가",()=>kind.SelectedIndex=1),ActionBtn("스탑 · OCO",()=>ticketTabs.SelectedIndex=1));
  var buy=Btn("매수 진입",()=>Trade("BUY"),"#D53348");var sell=Btn("매도 진입",()=>Trade("SELL"),"#2163D9");buy.Height=sell.Height=40;
- var entry=Col(types,Row(kind,Label("계약"),qty),quick,Row(Label("주문가격"),limit),estimate,Strip(buy,sell),TxtUI("반대 주문은 별도 진입입니다.",12,"muted"));
+ var entry=Col(Row(kind,Label("계약"),qty),quick,Row(Label("주문가격"),limit),estimate);
+ buy.ToolTip=sell.ToolTip="반대 주문은 별도 진입입니다.";
  var exits=Col(TxtUI("선택한 포지션  ·  잔량 전체",12,"muted"),Row(Label("손절"),sl),Row(Label("익절"),tp),Strip(ActionBtn("예약 적용",async()=>await Manage("protect")),ActionBtn("예약 해제",async()=>await Manage("clear"))),TxtUI("SL / TP 선을 끌어 변경 후 확인",12,"muted"));
  var edit=Col(TxtUI("진입 탭에 가격과 수량 입력 후",12),TxtUI("미체결 행을 선택하세요.",12),Strip(ActionBtn("지정가 정정",async()=>await Manage("amend")),ActionBtn("미체결 취소",()=>Trade("CANCEL"))),Btn("거래 결과 확인 후 잠금 해제",Review));
  ticketTabs.Items.Add(new TabItem{Header="진입",Content=entry});ticketTabs.Items.Add(new TabItem{Header="스탑 · OCO",Content=exits});ticketTabs.Items.Add(new TabItem{Header="정정 · 취소",Content=edit});
  var close=Strip(ActionBtn("입력 수량 부분청산",()=>Trade("PARTIAL")),ActionBtn("선택 전량청산",()=>Trade("CLOSE")));
- var body=new DockPanel();Dock(body,close,System.Windows.Controls.Dock.Bottom);Dock(body,orderTitle,System.Windows.Controls.Dock.Top);
+ var body=new DockPanel();Dock(body,close,System.Windows.Controls.Dock.Bottom);var tradeRow=Strip(buy,sell);Dock(body,tradeRow,System.Windows.Controls.Dock.Bottom);
+ ticketTabs.SelectionChanged+=(s,e)=>{if(e.Source==ticketTabs)tradeRow.Visibility=ticketTabs.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;};
+ Dock(body,orderTitle,System.Windows.Controls.Dock.Top);
  book.Visibility=Visibility.Collapsed;
  body.Children.Add(Scroll(Col(book,offer,demand,ticketTabs)));
  return body;
@@ -53,13 +55,13 @@ partial class Terminal{
  var menu=Btn("전체 메뉴  ▾",()=>{});var pop=new ContextMenu{PlacementTarget=menu,Placement=PlacementMode.Bottom};
  foreach(string line in Screens){var it=new MenuItem{Header=line};it.Click+=(s,e)=>Go(line.Substring(0,4));pop.Items.Add(it);}
  menu.Click+=(s,e)=>pop.IsOpen=true;
- screen.ToolTip="화면번호 입력 후 Enter";screen.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){Go(screen.Text);e.Handled=true;}};
+ screen.MaxLength=4;screen.ToolTip="화면번호 입력 후 Enter";screen.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){Go(screen.Text);e.Handled=true;}};
  var logo=TxtUI("HFM",21,"accent");logo.FontWeight=FontWeights.Black;
  var top=new DockPanel();
  Dock(top,Row(Btn("설정",Settings),Btn("새로고침",Refresh),Btn("로그아웃",async()=>{if(sending)return;clock.Stop();dead=true;stream.Cancel();try{await Api("/api/auth/logout",new{});}catch{}Close();})),System.Windows.Controls.Dock.Right);
- top.Children.Add(Scroll(Row(logo,TxtUI("FUTURES   2.0",12),TxtUI("내부 모의체결",12,"accent"),menu,screen,modeBox,status),true));
+ top.Children.Add(Scroll(Row(logo,TxtUI("FUTURES   2.0",12),TxtUI("내부 모의체결",12,"accent"),menu,TxtUI("번호",11,"muted"),screen,modeBox,status),true));
  Dock(root,Card(top,3),System.Windows.Controls.Dock.Top);
- var info=new DockPanel();Dock(info,latency,System.Windows.Controls.Dock.Right);info.Children.Add(Scroll(cash,true));Dock(root,info,System.Windows.Controls.Dock.Top);
+ var info=new DockPanel();cash.FontSize=14;Dock(info,latency,System.Windows.Controls.Dock.Right);info.Children.Add(Scroll(cash,true));Dock(root,info,System.Windows.Controls.Dock.Top);
  Dock(root,Scroll(notice,true),System.Windows.Controls.Dock.Bottom);
  var footer=new DockPanel();Dock(footer,Row(filterBox,Btn("원장 · 손익",async()=>await Journal())),System.Windows.Controls.Dock.Right);
  var alertArea=new DockPanel();AddActions(alertArea);footer.Children.Add(Scroll(alertArea,true));Dock(root,footer,System.Windows.Controls.Dock.Bottom);
@@ -74,8 +76,8 @@ partial class Terminal{
  var drawing=Select(new[]{"이동","수평선","추세선","피보나치"});drawing.SelectionChanged+=(s,e)=>chart.SetTool(drawing.SelectedIndex);
  studies.SelectionChanged+=(s,e)=>{chart.Study=studies.SelectedIndex;chart.InvalidateVisual();};
  Dock(tools,Scroll(Row(headPrice,timerLabel,symbol,period,hint),true),System.Windows.Controls.Dock.Top);
- var bar=new WrapPanel();
- foreach(var item in new UIElement[]{ActionBtn("과거봉",Older),ActionBtn("최근",()=>{chart.Offset=0;chart.InvalidateVisual();}),ActionBtn("MA / 밴드",()=>{chart.Modes=(chart.Modes+1)%3;chart.InvalidateVisual();}),studies,drawing,ActionBtn("선 지우기",chart.ClearLines),layout,ActionBtn("분할",Wall),ActionBtn("분리",Detach)})bar.Children.Add(item);
+ var bar=new WrapPanel();drawing.MinWidth=68;studies.MinWidth=74;layout.MinWidth=63;
+ foreach(var item in new UIElement[]{ActionBtn("과거봉",Older),ActionBtn("최근",()=>{chart.Offset=0;chart.InvalidateVisual();}),ActionBtn("MA / 밴드",()=>{chart.Modes=(chart.Modes+1)%3;chart.InvalidateVisual();}),studies,drawing,ActionBtn("선 삭제",chart.ClearLines),layout,ActionBtn("분할",Wall),ActionBtn("분리",Detach)})bar.Children.Add(item);
  Dock(tools,bar,System.Windows.Controls.Dock.Top);tools.Children.Add(chart);graphCard=Card(tools);
  for(int i=0;i<5;i++)deskGrid.ColumnDefinitions.Add(new ColumnDefinition());
  Func<GridSplitter> splitter=()=>new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,Cursor=Cursors.SizeWE};
