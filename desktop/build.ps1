@@ -2,8 +2,11 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 dotnet build Hfm.csproj -c Release
 if($LASTEXITCODE){throw 'Build failed'}
-npm install --no-save --ignore-scripts --prefix "$PSScriptRoot/font-deps" pretendard@1.3.9
-$pkg="$PSScriptRoot/font-deps/node_modules/pretendard"
+npm pack pretendard@1.3.9 --ignore-scripts --silent
+if($LASTEXITCODE){throw "Font package unavailable"}
+tar -xf pretendard-1.3.9.tgz
+$pkg=Join-Path $PSScriptRoot "package"
+Get-ChildItem $pkg -Recurse -File | Where-Object { $_.Name -match "^(LICENSE|OFL|Pretendard-Regular)" } | ForEach-Object { Write-Host $_.FullName }
 Copy-Item (Get-ChildItem $pkg -Recurse -Filter "Pretendard-Regular.otf" | Select-Object -First 1).FullName "Pretendard-Regular.otf"
 Copy-Item (Get-ChildItem $pkg -Recurse -File | Where-Object { $_.Name -match "^(LICENSE|OFL)" } | Select-Object -First 1).FullName "OFL.txt"
 $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
