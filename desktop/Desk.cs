@@ -66,7 +66,6 @@ partial class Terminal{
  tabs.Items.Add(new TabItem{Header="0401   보유 포지션",Content=positions});tabs.Items.Add(new TabItem{Header="0402   주문 · 체결  /  최근 200건",Content=orders});
  filterBox.SelectionChanged+=(s,e)=>{tabs.SelectedIndex=1;ApplyFilter();};
  Dock(root,tabs,System.Windows.Controls.Dock.Bottom);
- var h=new GridSplitter{Height=6,HorizontalAlignment=HorizontalAlignment.Stretch,Cursor=Cursors.SizeNS,Background=Brushes.Transparent,IsEnabled=true};
  var grip=new Thumb{Height=6,Cursor=Cursors.SizeNS,Background=Brushes.Transparent,Opacity=.26};grip.DragDelta+=(s,e)=>{tabs.Height=Math.Max(112,Math.Min(ActualHeight-460,tabs.Height-e.VerticalChange));};Dock(root,grip,System.Windows.Controls.Dock.Bottom);
  var wl=new DockPanel();Dock(wl,Strip(ActionBtn("종합시세",()=>{onlyFav=false;WatchRows();}),ActionBtn("★ 관심",()=>{onlyFav=true;WatchRows();})),System.Windows.Controls.Dock.Top);
  Dock(wl,TxtUI("매수호가 · 최근 45표본\n첫 값 대비 등락률",11,"muted"),System.Windows.Controls.Dock.Bottom);wl.Children.Add(Scroll(watch));WatchRows();

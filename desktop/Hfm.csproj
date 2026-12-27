@@ -11,6 +11,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Page Remove="Skin.xaml" />
+    <EmbeddedResource Include="Skin.xaml" LogicalName="Skin.xaml"/>
+    <Reference Include="System.Xaml" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>

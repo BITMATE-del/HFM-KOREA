@@ -61,7 +61,7 @@ partial class Terminal:Window {
  [STAThread] public static int Main(string[] args){
  ServicePointManager.DefaultConnectionLimit=12;
  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
- var app=new Application();Palette(false);app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/HfmTerminal;component/Skin.xaml",UriKind.Relative)});
+ var app=new Application();Palette(false);app.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(typeof(Terminal).Assembly.GetManifestResourceStream("Skin.xaml")));
  isolated=args.Contains("--isolated-check");restartCheck=isolated&&args.Contains("--resume");
  var win=new Terminal();
  if(args.Length==0)win.Loaded+=async(s,e)=>{Directory.CreateDirectory(Dir);await win.Updates();};
