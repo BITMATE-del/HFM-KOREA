@@ -32,7 +32,8 @@ partial class Terminal{
  layout.SelectedIndex=3;Wall();await Task.Delay(800);wall.UpdateLayout();if(((System.Windows.Controls.Primitives.UniformGrid)wall.Content).Children.Count!=16)throw new Exception("Grid");wall.Close();report("PASS 16 panels");await ReadQuote();await ReadAccount();
  qty.Text="2";await Place("BUY");
  if(holdings.Count!=1||N(holdings[0],"qty")!=2)throw new Exception(notice.Text);
- report("PASS Open two contracts");
+ if(((HoldingView[])positions.ItemsSource)[0].예상순손익=="—")throw new Exception("Missing mark");
+ report("PASS Open two contracts and mark");
  File.WriteAllText(Path.Combine(Path.GetTempPath(),"hts-position-id"),S(holdings[0],"id"));Application.Current.Shutdown(0);return;}
  if(holdings.Count!=1||N(holdings[0],"qty")!=2||S(holdings[0],"id")!=File.ReadAllText(Path.Combine(Path.GetTempPath(),"hts-position-id")))throw new Exception("Restart mismatch");report("PASS Restart with same position ID and quantity");
  string original=S(holdings[0],"id");await Api("/fixture/offline");

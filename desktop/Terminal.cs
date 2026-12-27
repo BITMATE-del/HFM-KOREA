@@ -36,7 +36,7 @@ partial class Terminal:Window {
  static ComboBox Select(string[] values){return new ComboBox{ItemsSource=values,SelectedIndex=0,MinWidth=86,Margin=new Thickness(3),VerticalContentAlignment=VerticalAlignment.Center};}
  static StackPanel Row(params UIElement[] items){var p=new StackPanel{Orientation=Orientation.Horizontal};foreach(var x in items)p.Children.Add(x);return p;}
  static void Dock(DockPanel d,UIElement x,System.Windows.Controls.Dock side){DockPanel.SetDock(x,side);d.Children.Add(x);}
- static DataGrid Table(){var table=new DataGrid{IsReadOnly=true,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Single,HeadersVisibility=DataGridHeadersVisibility.Column,AutoGenerateColumns=true,GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,HorizontalGridLinesBrush=B("#dae4ee"),RowHeight=28,ColumnHeaderHeight=30,AlternatingRowBackground=B("#edf3fa"),Background=B("#f5f8fc"),BorderThickness=new Thickness(0),FontSize=13};Tone(table,DataGrid.BackgroundProperty,"panel");Tone(table,DataGrid.RowBackgroundProperty,"panel");Tone(table,DataGrid.AlternatingRowBackgroundProperty,"base");Tone(table,DataGrid.HorizontalGridLinesBrushProperty,"edge");table.AutoGeneratingColumn+=(s,e)=>{if(e.Column is DataGridTextColumn c){var style=new Style(typeof(TextBlock));style.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty,VerticalAlignment.Center));if(e.PropertyType==typeof(decimal)||new[]{"증거금","수수료","실현손익","체결가","지정가"}.Contains(e.PropertyName)){style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,TextAlignment.Right));style.Setters.Add(new Setter(TextBlock.FontFamilyProperty,new FontFamily("Consolas, Malgun Gothic")));}c.ElementStyle=style;}};return table;}
+ static DataGrid Table(){var table=new DataGrid{IsReadOnly=true,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Single,HeadersVisibility=DataGridHeadersVisibility.Column,AutoGenerateColumns=true,GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,HorizontalGridLinesBrush=B("#dae4ee"),RowHeight=28,ColumnHeaderHeight=30,AlternatingRowBackground=B("#edf3fa"),Background=B("#f5f8fc"),BorderThickness=new Thickness(0),FontSize=13};Tone(table,DataGrid.BackgroundProperty,"panel");Tone(table,DataGrid.RowBackgroundProperty,"panel");Tone(table,DataGrid.AlternatingRowBackgroundProperty,"base");Tone(table,DataGrid.HorizontalGridLinesBrushProperty,"edge");table.AutoGeneratingColumn+=(s,e)=>{if(e.Column is DataGridTextColumn c){var style=new Style(typeof(TextBlock));style.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty,VerticalAlignment.Center));if(e.PropertyType==typeof(decimal)||new[]{"청산호가","예상순손익","증거금","수수료","실현손익","체결가","지정가"}.Contains(e.PropertyName)){style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,TextAlignment.Right));style.Setters.Add(new Setter(TextBlock.FontFamilyProperty,new FontFamily("Consolas, Malgun Gothic")));}c.ElementStyle=style;}};return table;}
  static string S(Dict o,string k){return o.ContainsKey(k)?Convert.ToString(o[k],Inv):"";}
  static decimal N(Dict o,string k){return decimal.Parse(S(o,k),NumberStyles.Float,Inv);}
  static string Money(decimal d){return d.ToString("#,0.##",Inv);}
@@ -59,6 +59,10 @@ partial class Terminal:Window {
  string Code{get{return (string)symbol.SelectedItem;}}
  string Tf{get{return Periods[period.SelectedIndex];}}
  [STAThread] public static int Main(string[] args){
+ if(!args.Contains("--isolated-check"))return Launch(args);
+ try{return Launch(args);}catch(Exception err){File.AppendAllText(Path.Combine(Path.GetTempPath(),"hfm-verify.txt"),err.ToString());return 3;}
+ }
+ static int Launch(string[] args){
  ServicePointManager.DefaultConnectionLimit=12;
  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
  var app=new Application();Palette(false);app.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(typeof(Terminal).Assembly.GetManifestResourceStream("Skin.xaml")));
@@ -99,7 +103,7 @@ partial class Terminal:Window {
  limit.IsEnabled=false;kind.SelectionChanged+=(s,e)=>limit.IsEnabled=kind.SelectedIndex==1;
  CreateDesk(root);
  symbol.SelectionChanged+=(s,e)=>Change();period.SelectionChanged+=(s,e)=>Change();
- PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F5)Refresh();if(e.Key==Key.F6)tabs.SelectedIndex=0;if(e.Key==Key.F7)tabs.SelectedIndex=1;};
+ PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F5)Refresh();if(e.Key==Key.F6)tabs.SelectedIndex=0;if(e.Key==Key.F7)Go("0402");};
  Closing+=(s,e)=>{if(isolated)return;if(sending){e.Cancel=true;return;}try{Directory.CreateDirectory(Dir);File.WriteAllLines(Pref,new[]{Code,Tf,((int)tabs.Height).ToString()});}catch{}};
  }
  string PendingFile{get{return Path.Combine(isolated?Path.GetTempPath():Dir,"pending-"+owner+".txt");}}
@@ -112,10 +116,28 @@ partial class Terminal:Window {
  bool Fresh(){return !dead&&(DateTime.UtcNow-verified).TotalSeconds<8;}
  bool Priced(){return quoted==Code&&bookContract!=""&&bookContract==contract&&(DateTime.UtcNow-quoteAt).TotalSeconds<12&&(DateTime.UtcNow-quoteAt).TotalSeconds>=-1;}
  void Refresh(){if(!dead){Account();Quote();Bars(false);}}
- void Change(){generation++;WatchRows();sl.Clear();tp.Clear();chart.Guards.Clear();chart.ClearLines();daily.Clear();chart.TickMode=Tf=="tick";cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Pulse();Quote();Bars(false);if(period.SelectedIndex<4)Live(generation,stream.Token);}
+ void Change(){generation++;samples.Clear();WatchRows();sl.Clear();tp.Clear();chart.Guards.Clear();chart.ClearLines();daily.Clear();chart.TickMode=Tf=="tick";cash.Text="계좌 및 선택 종목 갱신 중";stream.Cancel();stream=new CancellationTokenSource();contract=quoted="";limit.Clear();chart.Data=new SortedDictionary<long,Bar>();chart.Entries=new double[0];chart.Offset=0;chart.InvalidateVisual();book.Text="호가 대기";hint.Text="조회 중";snapshot="";Pulse();Quote();Bars(false);if(period.SelectedIndex<4)Live(generation,stream.Token);}
  void Older(){if(chart.Data.Count>0)Bars(true);}
  void Detach(){var copy=new Plot{Data=chart.Data,Entries=chart.Entries,TickMode=chart.TickMode,Study=chart.Study,Light=light};int g=generation;var w=new Window{Owner=this,Content=copy,Title=Code+"   "+Tf+"   /   분리 차트",Width=860,Height=560};var timer=new Timer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(s,e)=>{if(g!=generation){w.Title="조회 시점 고정   /   "+w.Title;timer.Stop();return;}copy.Data=chart.Data;copy.Entries=chart.Entries;copy.InvalidateVisual();};timer.Start();w.Closed+=(s,e)=>timer.Stop();w.Show();}
  async void Account(){await ReadAccount();}
+ public sealed class HoldingView:System.ComponentModel.INotifyPropertyChanged{
+ public string 종목{get;set;} public string 방향{get;set;} public decimal 계약{get;set;} public decimal 평균단가{get;set;}
+ public string 청산호가{get;private set;}="—"; public string 예상순손익{get;private set;}="—";
+ public string 손절{get;set;} public string 익절{get;set;} public string 증거금{get;set;} public string 진입{get;set;} public string ID{get;set;}
+ public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+ public void Mark(decimal? price,int mult){
+ string next=price.HasValue?Money(price.Value):"—";
+ if(청산호가==next)return;
+ 청산호가=next;
+ 예상순손익=price.HasValue?(Math.Floor((price.Value-평균단가)*(방향=="매수"?1:-1)*mult*계약*1400+.5m)-1500*계약).ToString("+#,0;-#,0;0",Inv)+" 원":"—";
+ PropertyChanged?.Invoke(this,new System.ComponentModel.PropertyChangedEventArgs("청산호가"));
+ PropertyChanged?.Invoke(this,new System.ComponentModel.PropertyChangedEventArgs("예상순손익"));
+ }
+ }
+ void MarkPositions(){
+ if(!(positions.ItemsSource is HoldingView[] list))return;
+ foreach(var item in list)item.Mark(Fresh()&&Priced()&&item.종목==Code&&item.진입!="기존"?(decimal?)(item.방향=="매수"?bid:ask):null,Multipliers[symbol.SelectedIndex]);
+ }
  async Task ReadAccount(){
  if(busy||sending||dead)return;busy=true;
  try{
@@ -127,10 +149,13 @@ partial class Terminal:Window {
  var legacy=Rows(core,"legacy").Where(x=>S(x,"state")=="OPEN"&&S(x,"product")=="FUTURES").ToList();
  if(rows.Any(x=>S(x,"state")!="OPEN"||N(x,"qty")<=0||N(x,"entry")<=0||S(x,"id")==""))throw new Exception();
  decimal locked=rows.Sum(x=>N(x,"marginKrw"));
- var table=rows.Concat(legacy).Select(x=>new{종목=S(x,"symbol"),방향=S(x,"side")=="BUY"?"매수":"매도",계약=N(x,"qty"),평균단가=N(x,"entry"),손절=S(x,"sl"),익절=S(x,"tp"),증거금=S(x,"marginKrw"),진입=S(x,"openedAt")==""?"기존":Time(S(x,"openedAt")) ,ID=S(x,"id")}).ToArray();
+ var table=rows.Concat(legacy).Select(x=>new HoldingView{종목=S(x,"symbol"),방향=S(x,"side")=="BUY"?"매수":"매도",계약=N(x,"qty"),평균단가=N(x,"entry"),손절=S(x,"sl"),익절=S(x,"tp"),증거금=S(x,"marginKrw"),진입=S(x,"openedAt")==""?"기존":Time(S(x,"openedAt")) ,ID=S(x,"id")}).ToArray();
  var ledger=trades.Select(x=>new{처리시각=Time(S(x,"updatedAt")),종목=S(x,"symbol"),구분=S(x,"action")=="CLOSE"?"청산":"진입",방향=S(x,"side")=="BUY"?"매수":"매도",수량=N(x,"qty"),상태=S(x,"status"),지정가=S(x,"limitPrice"),체결가=S(x,"fillPrice"),수수료=S(x,"feeKrw"),실현손익=S(x,"realizedPnlKrw"),ID=S(x,"id")}).ToArray();
  string key=Json.Serialize(table)+Json.Serialize(ledger);
- if(key!=snapshot){positions.ItemsSource=table;orders.ItemsSource=ledger;ApplyFilter();snapshot=key;}
+ if(key!=snapshot){
+ var saved=positions.SelectedItem as HoldingView;
+ positions.ItemsSource=table;if(saved!=null)positions.SelectedItem=table.FirstOrDefault(z=>z.ID==saved.ID&&z.계약==saved.계약);
+ orders.ItemsSource=ledger;ApplyFilter();snapshot=key;}
  if(!isolated&&history.Count>0){
  foreach(var t in trades.Where(t=>S(t,"status")=="FILLED"&&!history.Any(h=>S(h,"id")==S(t,"id")&&S(h,"status")=="FILLED")).Take(1))
  notice.Text="체결   "+S(t,"symbol")+"  "+S(t,"side")+"  "+S(t,"qty")+"계약   "+S(t,"fillPrice");}

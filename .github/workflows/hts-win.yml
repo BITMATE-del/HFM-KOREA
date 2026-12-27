@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '24'
       - run: node risk.test.cjs
+      - run: node isolate.cjs
       - shell: pwsh
         run: ./desktop/build.ps1
       - uses: actions/upload-artifact@v4

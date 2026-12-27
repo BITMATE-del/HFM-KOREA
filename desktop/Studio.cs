@@ -131,7 +131,7 @@ partial class Terminal{
  estimate.Text="증거금  "+Money(n*per)+"원  ·  편도 "+Money(n*1500)+"원\n예상 주문 가능  "+(funds.HasValue&&Fresh()?Math.Min(100,Math.Floor(Math.Max(0,funds.Value)/(per+1500))).ToString():"—")+"계약  /  서버 최종 확인";
  }
  void Pulse(){
- var valid=Priced();offer.IsEnabled=demand.IsEnabled=valid;
+ MarkPositions();var valid=Priced();offer.IsEnabled=demand.IsEnabled=valid;
  latency.Text=(valid?"호가 "+(DateTime.UtcNow-quoteAt).TotalSeconds.ToString("0.0")+"초 전":"호가 대기")+"   ·   계좌 "+(lastGood==default(DateTime)?"—":lastGood.ToString("HH:mm:ss"));
  Tone(latency,TextBlock.ForegroundProperty,valid&&Fresh()?"accent":"muted");
  if(!valid){offer.Content="매도  —";demand.Content="매수  —";if(quotes.ContainsKey(Code))quotes[Code].Text="시세 대기";}
