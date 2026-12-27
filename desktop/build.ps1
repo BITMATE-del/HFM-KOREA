@@ -38,3 +38,4 @@ try {
   if($p.ExitCode -or (Test-Path "$dir\HfmTerminal.exe")){throw 'Uninstall failed'}
   Write-Host 'PASS Removed installed HTS'
 } finally {if(!$service.HasExited){$service.Kill()}}
+Copy-Item "$env:TEMP/desk.png" "out/desk.png"

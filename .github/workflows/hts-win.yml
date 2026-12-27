@@ -25,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: HTS-${{ matrix.os }}
-          path: desktop/out/*.exe
+          path: desktop/out/*
           if-no-files-found: error
   desktop11:
     needs: build

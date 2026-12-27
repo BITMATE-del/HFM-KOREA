@@ -22,6 +22,9 @@ partial class Terminal{
  for(int m=0;m<5;m++){if(m==3)continue;modeBox.SelectedIndex=m;light=!light;ApplyTheme();UpdateLayout();if(chart.ActualWidth<120||rightCard.ActualWidth<250)throw new Exception("Layout "+m+" "+chart.ActualWidth);}
  modeBox.SelectedIndex=1;UseBook(true);if(kind.SelectedIndex!=1||Bound(limit)!=ask)throw new Exception("Book click");kind.SelectedIndex=0;limit.Clear();
  Go("0203");if(filterBox.SelectedIndex!=1)throw new Exception("Filter");Go("0402");Go("0401");
+ WindowState=WindowState.Normal;Width=1440;Height=930;UpdateLayout();await Task.Delay(350);
+ var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bmp.Render((System.Windows.Media.Visual)Content);
+ var enc=new System.Windows.Media.Imaging.PngBitmapEncoder();enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));using(var targetFile=File.Create(Path.Combine(Path.GetTempPath(),"desk.png")))enc.Save(targetFile);
  report("PASS themes, layouts, book, navigation");
  }
  if(!restartCheck){
