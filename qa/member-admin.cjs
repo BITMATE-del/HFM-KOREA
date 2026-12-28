@@ -40,9 +40,9 @@ try{
  await login(p);await login(admin,true);console.log('PASS signup and separate logins');
  await tab(admin,'members');await admin.waitForSelector('[data-open-member]');await admin.click('[data-open-member]');await admin.waitForSelector('#member-back');await admin.click('#member-back');await admin.waitForSelector('#member-find');
  await tab(admin,'notices');await fields(admin,'notice-form',{title:'Fixture notice',body:'Sample body'});await admin.check('#notice-form [name=visible]');await submit(admin,'notice-form','/api/admin/notices',201);
- await nav(p,'notices');await p.waitForSelector('.notice-item');assert.match(await p.innerText('.notice-item'),/Fixture notice/);console.log('PASS members and notice');
+ await nav(p,'notices');await p.waitForSelector('.notice-item');assert.match(await p.innerText('.notice-list'),/Fixture notice/);console.log('PASS members and notice');
  for(const [kind,amount] of [['deposit',3000000],['withdraw',10000]]){
- await nav(p,'wallet');await p.click('[data-wallet-tab="'+kind+'"]');
+ await nav(p,'wallet');await wait(150);await p.click('[data-wallet-tab="'+kind+'"]');
  await fields(p,'server-wallet-form',{amount:String(amount)});
  await submit(p,'server-wallet-form','/api/wallet/requests',201);
  await tab(admin,'funding');admin.cancelMemo=true;let sent=0;admin.on('request',r=>{if(r.url().endsWith('/decision'))sent++});
@@ -54,8 +54,23 @@ try{
  await p.reload();await p.waitForSelector('#platform');console.log('trade', (await p.innerText('#platform')).slice(-480));await p.waitForSelector('#buy-btn:enabled');
  await p.fill('#qty','2');await p.click('#buy-btn');await p.click('#modal-ok');await p.waitForSelector('[data-close]');
  await p.reload();await p.waitForSelector('[data-close]');console.log('PASS trade and reload');
+ const api=async(path,body)=>{
+ const r=await p.request.fetch(origin+'/api/futures/internal/'+path,{method:body?'POST':'GET',data:body,headers:{Origin:origin}});
+ const j=await r.json();assert(r.ok(),path+' '+j.error);return j
+ };
+ const common={symbol:'NQ',contract:'NQH7'},key=()=>require('node:crypto').randomUUID();
+ const pos=(await api('state')).positions.find(x=>x.state==='OPEN');assert.equal(pos.qty,2);
+ const partial={...common,positionId:pos.id,side:'SELL',action:'CLOSE',expectedQty:2,qty:1,requestKey:key()};
+ await api('order',partial);assert((await api('order',partial)).duplicate);
+ assert.equal((await api('state')).positions.find(x=>x.id===pos.id).qty,1);
+ await p.reload();await p.waitForSelector('[data-close]');console.log('PASS partial close and idempotency');
  await p.click('[data-close]');await p.click('#modal-ok');await p.waitForSelector('[data-close]',{state:'detached'});
  await p.click('[data-bottom=fills]');await p.waitForSelector('#bottom-content td:not(.empty-state)');console.log('PASS close and fills');
+ const held=await api('order',{...common,qty:1,side:'BUY',type:'LIMIT',limitPrice:21800,requestKey:key()});
+ assert.equal(held.order.status,'HELD');
+ const changed=await api('manage',{...common,mode:'amend',id:held.order.id,key:key(),qty:1,limitPrice:21801});
+ assert.equal(changed.order.status,'HELD');await api('cancel',{id:changed.order.id});
+ assert(!(await api('state')).orders.some(x=>x.status==='HELD'));console.log('PASS amend cancel');
  await tab(admin,'trading');await admin.waitForSelector('#app table');
  await nav(p,'account');await fields(p,'account-password-form',{current:pass,next:pass+'2',verify:pass+'2'});await submit(p,'account-password-form','/api/account/password');
  await login(p,false,pass+'2');await p.click('#sign-out');await p.click('#modal-ok');await p.waitForSelector('#login-form');
