@@ -1,7 +1,7 @@
 const {chromium}=require('playwright-core'),fs=require('fs');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
 try{
-for(const width of [390,1366]){const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+for(const width of [360,390,430,1366]){const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
 let mode=0;let errors=[];page.on('pageerror',e=>errors.push(e.message));
 page.on('pageerror',e=>console.log('err',e.message.slice(0,110)));
 page.on('console',m=>{if(m.text().includes('HFM_RENDER'))console.log(m.text())});
@@ -31,7 +31,7 @@ if(!el('#hfm-market-chart canvas'))throw Error('no chart');
 if(el('#ask-total').textContent!=='25'||el('#bid-total').textContent!=='13')throw Error('sizes');
 await pullFuturesChartTrades();check(22002);
 const emit=(timestamp,close,contract='NQH7')=>es.dispatchEvent(new MessageEvent('bar',{data:JSON.stringify({source:'MASSIVE_FUTURES_AGG_1SEC',product:'NQ',timestamp,open:22001,high:22005,low:21999,close,volume:5,contract})}));
-const now=Date.now();emit(now+120,22003);check(22003);emit(now-800,22001);check(22003);emit(now+250,22004,'NQM7');check(22003);
+f.bars["NQ|5min"]={...f.bars[key],candles:[{...f.bars[key].candles.at(-1),time:Math.floor(Date.now()/300000)*300}]};const now=Date.now();emit(now+120,22003);check(22003);if(f.bars['NQ|5min'].candles.at(-1).close!==22003)throw Error('5min');emit(now-800,22001);check(22003);emit(now+250,22004,'NQM7');check(22003);
 f.lastRequest[key]=0;await pullFuturesMarket("NQ","1분");check(22003);
 f.top.NQ.asOf=new Date(now-30000).toISOString();renderTopOfBook('NQ');if(el('.is-real[data-book-price]'))throw Error('stale book');
 return ['PASS sync, fallback, out-of-order, contract, REST, stale quote',document.documentElement.scrollWidth,el('#live-prices').getBoundingClientRect().width]}));
