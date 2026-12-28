@@ -18,6 +18,15 @@ partial class Terminal{
  Desk();UpdateLayout();await LoadBars(false);await ReadQuote();await ReadAccount();
  if(!Fresh()||!Priced()||!enhanced)throw new Exception("Account/quote "+status.Text+" "+book.Text+" "+hint.Text);
  report("PASS Login and market data");
+ var edge=chart.Data.Last().Key;
+ var synced=chart.Data.Last().Value;
+ synced.Seen=edge+1;synced.C=22001;
+ await LoadBars(false);
+ if(chart.Data.Last().Value.C!=22001||chart.Bid!=(double)bid||chart.Ask!=(double)ask)throw new Exception("Snapshot rewind or quote mismatch");
+ synced.C=22000;string actualMonth=bookContract;bookContract="OTHER";Pulse();
+ if(chart.Bid!=0||chart.Ask!=0||Priced())throw new Exception("Contract mismatch");
+ bookContract=actualMonth;await ReadQuote();Pulse();if(chart.Ask!=(double)ask)throw new Exception("Book recovery");
+ report("PASS price synchronization, stale snapshot and contract mismatch");
  if(!restartCheck){
  for(int m=0;m<5;m++){if(m==3)continue;modeBox.SelectedIndex=m;light=!light;ApplyTheme();UpdateLayout();if(chart.ActualWidth<120||rightCard.ActualWidth<250)throw new Exception("Layout "+m+" "+chart.ActualWidth);}
  modeBox.SelectedIndex=1;UseBook(true);if(kind.SelectedIndex!=1||Bound(limit)!=ask)throw new Exception("Book click");kind.SelectedIndex=0;limit.Clear();

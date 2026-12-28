@@ -35,7 +35,7 @@ const {PGlite}=require('@electric-sql/pglite'),http=require('node:http'),assert=
  const money=async()=>Number((await db.query('select futures_balance from hf_wallets')).rows[0].futures_balance);
  if(p==='/api/trading/state')return send({accountId:'1',positions:[],wallet:{futuresBalance:await money()}});
  if(p==='/api/futures/top-of-book')return send({product:'NQ',contract:'NQH7',available:true,ageSeconds:0,asOf:new Date().toISOString(),bid:{price:bid,size:21},ask:{price:bid+.25,size:13}});
- if(p==='/api/futures/market')return send({product:url.searchParams.get('product'),contract:'NQH7',period:url.searchParams.get('period'),candles:Array.from({length:100},(_,i)=>({time:1760000000+i*60,open:Math.round(21975+i/4+Math.sin(i/4)*5),close:i===99?22000:Math.round(21975+(i+1)/4+Math.sin((i+1)/4)*5),high:Math.round(21979+i/4+Math.sin(i/4)*5),low:Math.round(21971+i/4+Math.sin(i/4)*5),volume:2+i%9}))});
+ if(p==='/api/futures/market')return send({product:url.searchParams.get('product'),contract:'NQH7',period:url.searchParams.get('period'),candles:Array.from({length:100},(_,i)=>({time:Math.floor(Date.now()/60000)*60+(i-99)*60,open:Math.round(21975+i/4+Math.sin(i/4)*5),close:i===99?22000:Math.round(21975+(i+1)/4+Math.sin((i+1)/4)*5),high:Math.round(21979+i/4+Math.sin(i/4)*5),low:Math.round(21971+i/4+Math.sin(i/4)*5),volume:2+i%9}))});
  if(p==='/fixture/trigger'){bid=22010;await engine.risk.scan(quote);await engine.risk.scan(quote);return send({ok:true})}
  if(p==='/fixture/verify'){
  const st=await engine.state(1);assert.equal(st.positions.length,0);assert.equal(st.orders.filter(o=>o.status==='FILLED').length,5);

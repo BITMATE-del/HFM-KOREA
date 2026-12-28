@@ -24,7 +24,7 @@ partial class Terminal{
  static Button ActionBtn(string title,Action act){var b=Btn(title,act);b.Padding=new Thickness(5,5,5,5);return b;}
  readonly ComboBox modeBox=Select(new[]{"기본형","전문가형","스캘핑형","멀티차트형","자유배치형"});
  readonly Grid deskGrid=new Grid();
- readonly TextBlock latency=TxtUI("시세 대기",12,"muted"),estimate=TxtUI("",12,"muted"),headPrice=TxtUI("—",20),timerLabel=TxtUI("",12,"accent"),orderTitle=TxtUI("",16);
+ readonly TextBlock latency=TxtUI("시세 대기",12,"muted"),estimate=TxtUI("",12,"muted"),bidText=TxtUI("",14,"rise"),askText=TxtUI("",14,"fall"),headPrice=TxtUI("—",16),timerLabel=TxtUI("",12,"accent"),orderTitle=TxtUI("",16);
  readonly Button offer=ActionBtn("매도 대기",()=>{}),demand=ActionBtn("매수 대기",()=>{});
  readonly HashSet<string> fav=new HashSet<string>();
  readonly StackPanel watch=new StackPanel();
@@ -135,7 +135,7 @@ partial class Terminal{
  latency.Text=(valid?"호가 "+(DateTime.UtcNow-quoteAt).TotalSeconds.ToString("0.0")+"초 전":"호가 대기")+"   ·   계좌 "+(lastGood==default(DateTime)?"—":lastGood.ToString("HH:mm:ss"));
  Tone(latency,TextBlock.ForegroundProperty,valid&&Fresh()?"accent":"muted");
  if(!valid){offer.Tag=demand.Tag=null;offer.Content="매도  —";demand.Content="매수  —";if(quotes.ContainsKey(Code))quotes[Code].Text="시세 대기";}
- headPrice.Text=chart.Data.Count==0?Code:Code+"   "+chart.Data.Last().Value.C.ToString("#,0.00",Inv);
+ ShowPrices();
  int idx=period.SelectedIndex;timerLabel.Text="";
  if(idx>=0&&idx<4&&chart.Data.Count>0){
  long step=new[]{60,300,900,3600}[idx];long left=chart.Data.Last().Key+step-DateTimeOffset.UtcNow.ToUnixTimeSeconds();

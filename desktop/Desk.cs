@@ -59,7 +59,7 @@ partial class Terminal{
  var logo=TxtUI("HFM",21,"accent");logo.FontWeight=FontWeights.Black;
  var top=new DockPanel();
  Dock(top,Row(Btn("설정",Settings),Btn("새로고침",Refresh),Btn("로그아웃",async()=>{if(sending)return;clock.Stop();dead=true;stream.Cancel();try{await Api("/api/auth/logout",new{});}catch{}Close();})),System.Windows.Controls.Dock.Right);
- top.Children.Add(Scroll(Row(logo,TxtUI("FUTURES   2.0",12),TxtUI("내부 모의체결",12,"accent"),menu,TxtUI("번호",11,"muted"),screen,modeBox,status),true));
+ top.Children.Add(Scroll(Row(logo,TxtUI("FUTURES   2.0.1",12),TxtUI("내부 모의체결",12,"accent"),menu,TxtUI("번호",11,"muted"),screen,modeBox,status),true));
  Dock(root,Card(top,3),System.Windows.Controls.Dock.Top);
  var info=new DockPanel();cash.FontSize=14;Dock(info,latency,System.Windows.Controls.Dock.Right);info.Children.Add(Scroll(cash,true));Dock(root,info,System.Windows.Controls.Dock.Top);
  Dock(root,Scroll(notice,true),System.Windows.Controls.Dock.Bottom);
@@ -75,9 +75,9 @@ partial class Terminal{
  var tools=new DockPanel();
  var drawing=Select(new[]{"이동","수평선","추세선","피보나치"});drawing.SelectionChanged+=(s,e)=>chart.SetTool(drawing.SelectedIndex);
  studies.SelectionChanged+=(s,e)=>{chart.Study=studies.SelectedIndex;chart.InvalidateVisual();};
- Dock(tools,Scroll(Row(headPrice,timerLabel,symbol,period,hint),true),System.Windows.Controls.Dock.Top);
+ Dock(tools,Scroll(Row(headPrice,bidText,askText,timerLabel),true),System.Windows.Controls.Dock.Top);
  var bar=new WrapPanel();drawing.MinWidth=68;studies.MinWidth=74;layout.MinWidth=63;
- foreach(var item in new UIElement[]{ActionBtn("과거봉",Older),ActionBtn("최근",()=>{chart.Offset=0;chart.InvalidateVisual();}),ActionBtn("MA / 밴드",()=>{chart.Modes=(chart.Modes+1)%3;chart.InvalidateVisual();}),studies,drawing,ActionBtn("선 삭제",chart.ClearLines),layout,ActionBtn("분할",Wall),ActionBtn("분리",Detach)})bar.Children.Add(item);
+ foreach(var item in new UIElement[]{symbol,period,ActionBtn("과거봉",Older),ActionBtn("최근",()=>{chart.Offset=0;chart.InvalidateVisual();}),ActionBtn("MA / 밴드",()=>{chart.Modes=(chart.Modes+1)%3;chart.InvalidateVisual();}),studies,drawing,ActionBtn("선 삭제",chart.ClearLines),layout,ActionBtn("분할",Wall),ActionBtn("분리",Detach),hint})bar.Children.Add(item);
  Dock(tools,bar,System.Windows.Controls.Dock.Top);tools.Children.Add(chart);graphCard=Card(tools);
  for(int i=0;i<5;i++)deskGrid.ColumnDefinitions.Add(new ColumnDefinition());
  Func<GridSplitter> splitter=()=>new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,Cursor=Cursors.SizeWE};

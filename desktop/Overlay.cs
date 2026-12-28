@@ -38,6 +38,10 @@ partial class Terminal{
  }
  void Overlay(DrawingContext d,Func<double,double> Y,double min,double max,double w,double h,long time){
  if(Offset==0){
+ if(Bid>0&&Ask>=Bid){
+ foreach(var level in new[]{Bid,Ask})if(level>=min&&level<=max){
+ var pen=new Pen(level==Ask?Fall:Rise,1.4){DashStyle=DashStyles.Dash};
+ d.DrawLine(pen,new Point(0,Y(level)),new Point(w,Y(level)));}}
  var last=Data.Last().Value;var ink=last.C>=last.O?Rise:Fall;double y=Y(last.C);
  d.DrawLine(new Pen(ink,1){DashStyle=DashStyles.Dot},new Point(0,y),new Point(w,y));
  d.DrawRoundedRectangle(ink,null,new Rect(w,y-10,84,20),3,3);
