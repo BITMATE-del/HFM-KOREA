@@ -46,9 +46,9 @@ try{
  await nav(p,'notices');await p.getByText('공지사항을 불러올 수 없습니다.').waitFor();
  await nav(p,'notices');await p.waitForSelector('.notice-item');assert.match(await p.innerText('.notice-list'),/Fixture notice/);console.log('PASS members and notice');
  for(const [kind,amount] of [['deposit',3000000],['withdraw',10000]]){
- await nav(p,'wallet');await wait(150);await p.click('[data-wallet-tab="'+kind+'"]');
+ await p.route('**/api/wallet/status',async r=>{await wait(400);await r.continue()},{times:1});await nav(p,'wallet');await p.click('[data-wallet-tab="'+kind+'"]');
  await fields(p,'server-wallet-form',{amount:String(amount)});
- await submit(p,'server-wallet-form','/api/wallet/requests',201);
+ await wait(550);assert.equal(await p.inputValue('#server-wallet-form [name=amount]'),String(amount));await submit(p,'server-wallet-form','/api/wallet/requests',201);
  await tab(admin,'funding');admin.cancelMemo=true;let sent=0;admin.on('request',r=>{if(r.url().endsWith('/decision'))sent++});
  await admin.click('[data-decision=APPROVED]');await wait(220);assert.equal(sent,0);admin.cancelMemo=false;
  const done=admin.waitForResponse(r=>r.url().endsWith('/decision'));

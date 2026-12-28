@@ -7,7 +7,7 @@ page.on('pageerror',e=>console.log('err',e.message.slice(0,110)));
 page.on('console',m=>{if(m.text().includes('HFM_RENDER'))console.log(m.text())});
 await page.route('**/*',r=>{
  let path=new URL(r.request().url()).pathname;
- if(path==='/')return r.fulfill({body:fs.readFileSync("index.html","utf8").replace("const liveTicks=", "window.t={session,syncTradingState,tradingState,futuresFeed,manageFuturesLiveStream,pullFuturesTop,pullFuturesChartTrades,pullFuturesMarket,renderTopOfBook};const liveTicks="),contentType:"text/html"});
+ if(path==='/')return r.fulfill({body:fs.readFileSync("index.html","utf8").replace("const liveTicks=", "window.t={session,syncTradingState,get tradingState(){return tradingState},futuresFeed,manageFuturesLiveStream,pullFuturesTop,pullFuturesChartTrades,pullFuturesMarket,renderTopOfBook};const liveTicks="),contentType:"text/html"});
  if(path==='/vendor/lightweight-charts.js')return r.fulfill({path:"node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js",contentType:"application/javascript"});
  const url=new URL(r.request().url()),period=url.searchParams.get("period"),product=url.searchParams.get("product"),contract="NQH7";
  const time=Math.floor(Date.now()/60000)*60;
