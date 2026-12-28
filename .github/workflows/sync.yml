@@ -1,0 +1,14 @@
+name: Web quote sync
+on:
+  push:
+    branches: ['qa/web-price-sync*']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --ignore-scripts --no-save playwright-core@1.55.0
+      - run: node webtest.cjs

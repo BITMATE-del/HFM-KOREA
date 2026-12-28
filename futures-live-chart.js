@@ -25,8 +25,8 @@
    if(!Array.isArray(candles)||!candles.length||!Array.isArray(trades)||!PERIOD_SECONDS[period])
     return {changed:false,candles};
    if(contract!==nextContract){seen.clear();contract=nextContract}
-   const keys=seen.get(product)||new Set();
-   if(!seen.has(product))seen.set(product,keys);
+   const slot=product+"|"+period,keys=seen.get(slot)||new Set();
+   if(!seen.has(slot))seen.set(slot,keys);
    const result=candles.slice();
    let changed=false;
    const sorted=trades.slice().sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
@@ -36,17 +36,17 @@
     if(keys.has(key))continue;
     keys.add(key);
     const t=bucket(trade.timestamp,period),last=result[result.length-1];
-    if(t===null||t<last.time)continue;
+    if(t===null||t<last.time||trade.timestamp<(last.liveAt||0))continue;
     const price=Number(trade.price);
     if(t===last.time){
      result[result.length-1]={...last,high:Math.max(last.high,price),low:Math.min(last.low,price),close:price,
-      volume:Math.max(0,Number(last.volume)||0)+(last.livePartial?Number(trade.size)||0:0),livePartial:true};
+      volume:Math.max(0,Number(last.volume)||0)+(last.livePartial?Number(trade.size)||0:0),livePartial:true,liveAt:trade.timestamp};
     }else{
-     result.push({time:t,open:price,high:price,low:price,close:price,volume:Number(trade.size)||0,livePartial:true});
+     result.push({time:t,open:price,high:price,low:price,close:price,volume:Number(trade.size)||0,livePartial:true,liveAt:trade.timestamp});
     }
     changed=true;
    }
-   if(keys.size>3000){seen.set(product,new Set([...keys].slice(-1200)))}
+   if(keys.size>3000){seen.set(slot,new Set([...keys].slice(-1200)))}
    return {changed,candles:changed?result.slice(-25000):candles};
   }
   function recordAggregate({product,contract:nextContract,period,candles,aggregate,now=Date.now()}){
@@ -57,22 +57,22 @@
    if(!Number.isSafeInteger(time)||time<now-20000||time>now+1500||
     ![open,high,low,close,volume].every(Number.isFinite)||open<=0||close<=0||
     high<Math.max(open,close)||low>Math.min(open,close)||volume<0)return {changed:false,candles};
-   const keys=seen.get(product)||new Set();
-   if(!seen.has(product))seen.set(product,keys);
+   const slot=product+"|"+period,keys=seen.get(slot)||new Set();
+   if(!seen.has(slot))seen.set(slot,keys);
    const key="sec:"+nextContract+":"+time;
    if(keys.has(key))return {changed:false,candles};
    const t=bucket(time,period),last=candles[candles.length-1];
-   if(t===null||t<last.time)return {changed:false,candles};
+   if(t===null||t<last.time||time<=(last.liveAt||0))return {changed:false,candles};
    // Protect against mismatched vendor price scales or erroneous contract selection.
    if(Number(last.close)>0&&(close/Number(last.close)>1.5||close/Number(last.close)<0.5))return {changed:false,candles};
    keys.add(key);
-   if(keys.size>3000)seen.set(product,new Set([...keys].slice(-1200)));
+   if(keys.size>3000)seen.set(slot,new Set([...keys].slice(-1200)));
    const result=candles.slice();
    if(t===last.time){
     result[result.length-1]={...last,high:Math.max(last.high,high),low:Math.min(last.low,low),close,
-     volume:Math.max(0,Number(last.volume)||0)+(last.livePartial?volume:0),livePartial:true};
+     volume:Math.max(0,Number(last.volume)||0)+(last.livePartial?volume:0),livePartial:true,liveAt:time};
    }else{
-    result.push({time:t,open,high,low,close,volume,livePartial:true});
+    result.push({time:t,open,high,low,close,volume,livePartial:true,liveAt:time});
    }
    return {changed:true,candles:result.slice(-25000)};
   }

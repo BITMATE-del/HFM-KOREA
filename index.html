@@ -13,7 +13,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .trading-layout.stock-no-orderbook .order-body{display:block}
 @media(max-width:1170px){.trading-layout.stock-no-orderbook{grid-template-columns:minmax(0,1fr) 260px}.trading-layout.stock-no-orderbook .order-panel{grid-column:2}}
 @media(max-width:680px){.trading-layout.stock-no-orderbook{grid-template-columns:minmax(0,1fr)}.trading-layout.stock-no-orderbook .chart-panel,.trading-layout.stock-no-orderbook .order-panel{grid-column:1}.trading-layout.stock-no-orderbook .order-body{display:grid}}
-</style><link rel="stylesheet" href="/hfm-terminal.css?v=20261216-chart-canvas-fix"><link rel="stylesheet" href="/hfm-market-chart.css?v=20261118c"><link rel="stylesheet" href="/hfm-stock-workspace.css?v=20261118e"><link rel="stylesheet" href="/hfm-watchlist.css?v=20261118e"><script src="/vendor/lightweight-charts.js?v=5.0.8" defer></script><script src="/chart-indicators.js?v=20261123-settings" defer></script><script src="/hfm-market-chart.js?v=20261218-ohlc-repair" defer></script><script src="/futures-live-chart.js?v=20261120-live-trades-v1" defer></script><link rel="stylesheet" href="/hfm-stocks.css?v=1"><style>
+</style><link rel="stylesheet" href="/hfm-terminal.css?v=20261216-chart-canvas-fix"><link rel="stylesheet" href="/hfm-market-chart.css?v=20261118c"><link rel="stylesheet" href="/hfm-stock-workspace.css?v=20261118e"><link rel="stylesheet" href="/hfm-watchlist.css?v=20261118e"><script src="/vendor/lightweight-charts.js?v=5.0.8" defer></script><script src="/chart-indicators.js?v=20261123-settings" defer></script><script src="/hfm-market-chart.js?v=20261218-ohlc-repair" defer></script><script src="/futures-live-chart.js?v=20261228-sync-v2" defer></script><link rel="stylesheet" href="/hfm-stocks.css?v=1"><style>
 /* HFM KOREA member application: grouped, compact, mobile-friendly */
 #signup-form{gap:13px}
 #signup-form .signup-section-title{font-weight:800;font-size:14px;color:#173c7a;border-bottom:1px solid #dce5f2;padding:14px 0 8px;margin-top:6px;letter-spacing:-.3px}
@@ -83,7 +83,7 @@ const shownPrice=(v,s)=>fmt(v,decimals(s.tick));
 const toast=(message)=>{const box=$('#toast-stack');const el=document.createElement('div');el.className='toast';el.textContent=message;box.appendChild(el);setTimeout(()=>el.remove(),3500)};
 const priceState=Object.fromEntries(symbols.map((s,i)=>[s.id,{price:s.price,base:s.price,step:i*2}]));
 const stockFeed={quotes:Object.create(null),bars:Object.create(null),errors:Object.create(null),pending:new Set(),lastRequest:Object.create(null)};
-const futuresFeed={quotes:Object.create(null),bars:Object.create(null),pending:new Set(),historyPending:new Set(),historyExhausted:new Set(),historyView:Object.create(null),top:Object.create(null),topPending:new Set(),topLast:Object.create(null),displayDepth:Object.create(null),lastRequest:Object.create(null),errors:Object.create(null)};
+const futuresFeed={quotes:Object.create(null),bars:Object.create(null),pending:new Set(),historyPending:new Set(),historyExhausted:new Set(),historyView:Object.create(null),top:Object.create(null),topPending:new Set(),topLast:Object.create(null),lastRequest:Object.create(null),errors:Object.create(null)};
 // Chrome 96 / older Android WebViews do not implement AbortSignal.timeout().
 function timeoutSignal(ms){
  if(typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
@@ -92,6 +92,21 @@ function timeoutSignal(ms){
  return controller.signal;
 }
 const futuresPeriods={"1분":"1min","5분":"5min","15분":"15min","1시간":"1hour","일봉":"1session"};
+const liveTicks=Object.create(null);
+function publishTrade(id,month,stamp,last){
+ if(!month||!Number.isFinite(stamp)||!Number.isFinite(last)||last<=0)return;
+ const prev=liveTicks[id];
+ if(prev?.month===month&&stamp<=prev.stamp)return;
+ liveTicks[id]={month,stamp,last};
+ futuresFeed.quotes[id]={...futuresFeed.quotes[id],price:last,asOf:new Date(stamp).toISOString(),fresh:true,contract:month};
+ if(session.on&&session.page==="futures"&&session.symbol===id)refreshPrices();
+}
+function freshBook(id){
+ const t=futuresFeed.top[id],age=Date.now()-Date.parse(t?.asOf);
+ const key=id+"|"+(futuresPeriods[session.tf]||"1min");
+ const month=futuresFeed.bars[key]?.contract||futuresFeed.bars[id+"|1min"]?.contract;
+ return t?.available&&t.product===id&&t.contract&&(!month||month===t.contract)&&age>=-1000&&age<12000&&t.bid?.price>0&&t.ask?.price>=t.bid.price?t:null;
+}
 const futuresLiveRecorder=()=>window.HFMFuturesChartLive?.createRecorder?.();
 let futuresChartRecorder=null,futuresChartTradePending=false;
 let futuresStreamSource=null,futuresStreamProduct="",futuresStreamLastBar=0;
@@ -110,9 +125,13 @@ function manageFuturesLiveStream(){
   let item;try{item=JSON.parse(event.data)}catch{return}
   if(item.product!==product||item.source!=="MASSIVE_FUTURES_AGG_1SEC")return;
   const period=futuresPeriods[session.tf]||"1min",key=product+"|"+period;
-  if(period==="1session")return;
+  
   const current=futuresFeed.bars[key];
   if(!current?.candles?.length||(current.contract&&item.contract!==current.contract))return;
+  if(period==="1session"){
+   if(item.close>0&&Date.now()-item.timestamp<15000&&item.timestamp<=Date.now()+1000)publishTrade(product,current.contract,item.timestamp,item.close);
+   return;
+  }
   if(!futuresChartRecorder)futuresChartRecorder=futuresLiveRecorder();
   if(!futuresChartRecorder)return;
   const next=futuresChartRecorder.recordAggregate({
@@ -123,7 +142,7 @@ function manageFuturesLiveStream(){
   futuresFeed.bars[key]={...current,candles:next.candles};
   futuresChartTradeStatus={product,ageSeconds:Math.max(0,Math.floor((Date.now()-item.timestamp)/1000)),
    source:item.source,delayed:false};
-  if(!futuresFeed.historyView[key])drawChart();
+  publishTrade(product,current.contract,item.timestamp,item.close);
  });
  events.onerror=()=>{
   if(futuresStreamSource===events)futuresStreamLastBar=0;
@@ -133,7 +152,7 @@ function manageFuturesLiveStream(){
 
 let futuresChartTradeStatus={product:"",ageSeconds:null,source:"",delayed:false};
 async function pullFuturesChartTrades(){
- if(!session.on||session.page!=="futures"||document.hidden||futuresChartTradePending||Date.now()-futuresStreamLastBar<12000)return;
+ if(!session.on||session.page!=="futures"||document.hidden||futuresChartTradePending||Date.now()-futuresStreamLastBar<3500)return;
  const id=session.symbol,period=futuresPeriods[session.tf]||"1min",key=id+"|"+period;
  if(!["NQ","MNQ","ES","MES","GC","MGC","CL","MCL"].includes(id)||period==="1session")return;
  if(!futuresFeed.bars[key]?.candles?.length)return;
@@ -149,10 +168,12 @@ async function pullFuturesChartTrades(){
   if(!futuresChartRecorder)return;
   const base=futuresFeed.bars[key];
   if(base.contract&&d.contract&&base.contract!==d.contract)return;
-  // Sampled REST trades are not a complete feed: only refine an already verified\n  // live partial bar, never generate isolated candles from sparse snapshots.\n  if(base.candles.at(-1)?.livePartial!==true)return;\n  const next=futuresChartRecorder.record({product:id,contract:d.contract,period,candles:base.candles,trades:d.trades,now:Date.now()});
+  if(!d.contract||base.contract!==d.contract||futuresStreamLastBar>Date.now()-3500)return;
+  const next=futuresChartRecorder.record({product:id,contract:d.contract,period,candles:base.candles,trades:d.trades,now:Date.now()});
   if(next.changed){
    futuresFeed.bars[key]={...base,candles:next.candles};
-   if(session.tf&&futuresPeriods[session.tf]===period&&!futuresFeed.historyView[key])drawChart();
+   const tail=next.candles.at(-1);
+   publishTrade(id,d.contract,tail.liveAt,tail.close);
   }
  }catch(error){
   futuresChartTradeStatus={product:id,ageSeconds:null,source:"",delayed:true};
@@ -176,22 +197,23 @@ async function pullFuturesMarket(id,tf="1분"){
   const result=await r.json().catch(()=>({}));
   if(!r.ok||result.product!==id||!Array.isArray(result.candles)||!result.candles.length||!(result.quote?.price>0))throw Error(result.error||"QUOTE_UNAVAILABLE");
   const cached=futuresFeed.bars[key];
-  // Preserve recent real-trade updates while the slower aggregate API catches up.
-  // Provider OHLC bars are authoritative. Partial sampled trades can only append
-  // newer buckets that the provider has not published yet, never replace them.
-  // Also discard partial bars belonging to a previous futures contract.
-  const providerLast=Number(result.candles.at(-1)?.time)||0;
   const merged=new Map(result.candles.map(bar=>[bar.time,bar]));
-   if(cached?.contract&&cached.contract===result.contract){for(const bar of cached.candles||[])if(Number(bar.time)<Number(result.candles[0]?.time))merged.set(bar.time,bar)}
-  if(!cached?.contract||cached.contract===result.contract){
-   for(const bar of cached?.candles||[]){
-    if(bar.livePartial&&Number.isSafeInteger(bar.time)&&bar.time>providerLast&&
-       Date.now()-bar.time*1000<90000&&!merged.has(bar.time))merged.set(bar.time,bar);
+  const first=result.candles[0].time,last=result.candles.at(-1).time;
+  if(cached?.contract===result.contract){
+   for(const bar of cached.candles){
+    if(bar.time<first){merged.set(bar.time,bar);continue}
+    if(!bar.livePartial||!bar.liveAt||bar.time<last||Date.now()-bar.liveAt>30000)continue;
+    const snapshot=merged.get(bar.time);
+    merged.set(bar.time,snapshot?{...bar,open:snapshot.open,high:Math.max(snapshot.high,bar.high),low:Math.min(snapshot.low,bar.low),volume:Math.max(snapshot.volume||0,bar.volume||0)}:bar);
    }
   }
-  futuresFeed.bars[key]={candles:[...merged.values()].sort((a,b)=>a.time-b.time).slice(-25000),source:result.source,contract:result.contract};
-  const previous=futuresFeed.quotes[id];
-  if(period==="1min"||!previous)futuresFeed.quotes[id]=result.quote;
+  const candles=[...merged.values()].sort((a,b)=>a.time-b.time).slice(-25000);
+  futuresFeed.bars[key]={candles,source:result.source,contract:result.contract};
+  const previous=futuresFeed.quotes[id],tick=liveTicks[id];
+  if(period==="1min"||!previous){
+   const newer=tick?.month===result.contract&&tick.stamp>=last*1000&&Date.now()-tick.stamp<30000;
+   futuresFeed.quotes[id]={...result.quote,contract:result.contract,...(newer?{price:tick.last,asOf:new Date(tick.stamp).toISOString()}:{} )};
+  }
   futuresFeed.errors[id]=null;
   if(session.on&&session.page==="futures"&&session.symbol===id){
    if(!previous)render();
@@ -229,7 +251,7 @@ async function loadOlderFuturesBars(){
  const id=session.symbol,period=futuresPeriods[session.tf]||"1min",key=id+"|"+period;
  const old=futuresFeed.historyView[key]||futuresFeed.bars[key];
  if(!old?.candles?.length||futuresFeed.historyPending.has(key)||futuresFeed.historyExhausted.has(key+'|'+old.contract+'|'+old.candles[0].time))return;
- const before=old.candles[0].time;
+ const historical=futuresFeed.historyView[key];const before=old.candles[0].time;
  futuresFeed.historyPending.add(key);
  try{
   // Preserve the existing contract throughout historical pagination.
@@ -239,7 +261,9 @@ async function loadOlderFuturesBars(){
   if(!r.ok)throw Error(result.reason||result.error||"HISTORY_UNAVAILABLE");
   if(!Array.isArray(result.candles)||!result.candles.length){futuresFeed.historyExhausted.add(key+"|"+old.contract+"|"+before);return}
   if(old.contract&&result.contract&&old.contract!==result.contract){futuresFeed.historyExhausted.add(key+"|"+old.contract+"|"+before);return}
-  const all=new Map([...old.candles,...result.candles].map(x=>[x.time,x]));
+  const active=historical||futuresFeed.bars[key];
+  if(historical!==futuresFeed.historyView[key]||!active||active.contract!==old.contract)return;
+  const all=new Map([...result.candles.filter(x=>x.time<before),...active.candles].map(x=>[x.time,x]));
   const candles=[...all.values()].sort((a,b)=>a.time-b.time).slice(-25000);
   if(futuresFeed.historyView[key])futuresFeed.historyView[key]={candles,source:result.source,contract:old.contract};
   else futuresFeed.bars[key]={candles,source:result.source,contract:old.contract};
@@ -402,7 +426,7 @@ const directionLabel=d=>d==='BUY'?'매수':'매도';
 function openMargin(){return data.positions.filter(p=>getSym(p.symbol).kind==='futures').reduce((sum,p)=>sum+p.margin,0)}
 // Mark open futures to the executable side of a verified L1 quote, not display-only depth.
 function futuresMark(position){
- const top=futuresFeed.top[position.symbol];
+ const top=freshBook(position.symbol);
  const age=Date.now()-Date.parse(top?.asOf||'');
  if(top?.available&&Number.isFinite(age)&&age>=0&&age<=15000){
   const value=Number(position.side==='BUY'?top.bid?.price:top.ask?.price);
@@ -688,7 +712,7 @@ function tradePage(kind){
    '<section class="panel" style="padding:24px 18px"><div class="instrument" style="margin-bottom:16px"><div><div class="instrument-name">항셍지수 선물</div><div class="symbol-code">HSI · HKEX · 해외선물</div></div><span class="pill orange" style="margin-left:auto">점검 중</span></div>'+
    '<div role="status" aria-live="polite" style="min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;background:var(--surface2,#f9fbfe);border:1px solid var(--border,#dce4f0);border-radius:10px;padding:32px 16px"><div style="font-size:23px;font-weight:800;color:var(--text,#1a2c47)">현재 점검 중인 종목입니다</div><p class="muted" style="font-size:14px;line-height:1.9;margin:0">항셍지수 선물의 시세 및 거래 서비스를 점검하고 있습니다. 점검 중에는 차트·호가·매수·매도를 이용할 수 없습니다.</p><div class="muted tiny">다른 종목은 우측 상단에서 선택할 수 있습니다.</div></div></section>'+'<section class="panel" style="overflow:auto"><h3>해외선물 보유 포지션</h3><table class="data-table"><thead><tr><th>종목</th><th>방향</th><th>수량</th><th>평균단가</th><th>현재가</th><th>평가손익</th><th>진입시각</th><th>관리</th></tr></thead><tbody>'+orderRows(true)+'</tbody></table></section>';
  }
- const s=getSym(session.symbol);const knownQuote=s.kind==='stocks'?!!stockFeed.quotes[s.id]:!!futuresFeed.quotes[s.id];const p=price(s.id),ref=s.kind==='stocks'?(stockFeed.quotes[s.id]?.previousClose||s.price||1):(futuresFeed.quotes[s.id]?.previousClose||p||1),diff=knownQuote?p-ref:0;const d=knownQuote?diff/ref*100:0;const futures=kind==='futures';const accountReady=!appState.user||tradingState.loaded;const accountIssue=accountReady?((futures&&!tradingState.futuresReady)?'<section class="hfm-account-status" role="status"><span>'+X(tradingState.error||'해외선물 계좌를 확인하고 있습니다.')+'</span><button type="button" data-retry-trading>다시 조회</button></section>':''):'<section class="hfm-account-status" role="status"><span>'+X(tradingState.error||'거래 계좌를 조회하고 있습니다.')+'</span><button type="button" data-retry-trading>다시 조회</button></section>';const positions=data.positions.filter(x=>getSym(x.symbol).kind===kind),realized=data.transactions.filter(x=>x.type==='trade'&&x.kind===kind).reduce((a,x)=>a+(x.pnl||0),0),unpricedPositions=positions.filter(x=>kind==='stocks'&&!stockFeed.quotes[x.symbol]),unrealized=positions.reduce((a,x)=>a+(positionFloatingPnl(x)||0),0),stockCost=kind==='stocks'?positions.reduce((a,x)=>a+stockPositionCost(x),0):0,stockReturn=kind==='stocks'&&stockCost&&!unpricedPositions.length?unrealized/stockCost*100:null,stockMarketValue=kind==='stocks'&&!unpricedPositions.length?positions.reduce((a,x)=>a+price(x.symbol)*x.qty,0):null;return `${head(futures?'해외선물 거래':'국내주식 거래',futures?'글로벌 선물 상품의 차트·호가·주문·포지션을 한 화면에서 관리합니다.':'국내주식 시세와 주문 화면입니다.',instrumentSelect(kind))}${accountIssue}<div class="account-overview"><div class="account-overview-item"><span>계좌 평가금액</span><strong class="mono">${accountReady&&(futures||!unpricedPositions.length)?`<span ${futures?'id="futures-account-equity"':'id="stock-account-equity"'}>${money(futures?data.cash+unrealized:data.stockCash+stockMarketValue)}</span>`:"—"}</strong></div><div class="account-overview-item"><span>주문 가능금액</span><strong class="mono">${accountReady?money(futures?available():data.stockCash):'—'}</strong></div><div class="account-overview-item"><span>평가손익</span><strong class="mono ${vclass(unrealized)}">${accountReady&&(futures||!unpricedPositions.length)?`<span ${futures?'id="futures-unrealized"':'id="stock-unrealized"'}>${money(unrealized)}</span>`:"—"}</strong></div>${futures?'':'<div class="account-overview-item"><span>보유주식 수익률</span><strong id="stock-return-total" class="mono '+(stockReturn===null?'':vclass(stockReturn))+'">'+(stockReturn===null?'—':(stockReturn>=0?'+':'')+stockReturn.toFixed(2)+'%')+'</strong></div>'}<div class="account-overview-item"><span>실현손익</span><strong class="mono ${vclass(realized)}">${accountReady?money(realized):'—'}</strong></div><div class="account-overview-item"><span>보유 포지션</span><strong class="mono">${accountReady?positions.length:'—'}<small> 건</small></strong></div></div><div class="panel trade-header"><div class="instrument">${futures?"":stockLogo(s)}<div><div class="instrument-name">${name(s)}</div><div class="symbol-code">${s.code} · ${s.market} · ${futures?'해외선물':'국내주식'}</div></div><div><div id="trade-current" class="price-display mono ${vclass(diff)}">${knownQuote?shownPrice(p,s):futuresFeed.errors[s.id]?"시세 연결 지연":"시세 조회 중"}</div><div id="trade-change" class="market-change ${vclass(d)}">${knownQuote?(diff>=0?"+":"")+shownPrice(diff,s)+" ("+(d>=0?"+":"")+d.toFixed(2)+"%)":"—"}</div></div></div><div class="market-stats"><div>기준 시세<b class="mono">${knownQuote?shownPrice(ref,s):"—"}</b></div><div>최소 호가단위<b>${s.tick}</b></div><div>기준시장<b>${s.market}</b></div></div></div>${futures?'':stockTabBar()+stockInfoPage()}<div class="trading-layout ${futures?'':'stock-no-orderbook'}" ${!futures&&stockUI.tab!=='chart'?'style="display:none"':''}><section class="panel chart-panel"><div class="chart-header"><div class="chart-title-group"><strong class="panel-title">차트 분석</strong><small class="chart-symbol">${name(s)} · ${s.code}</small></div><div class="toolbar"><div class="segment" id="timeframes">${[...(futures?['1분','5분','15분','1시간','일봉']:['1분','3분','5분','15분','일봉','주봉','월봉','연봉'])].map(t=>`<button class="${session.tf===t?'active':''}" data-tf="${t}">${t}</button>`).join('')}</div></div></div><div class="chart-utilities"><div class="chart-toolbar-primary"><span class="chart-symbol-chip">${s.code}</span><span class="chart-tool-divider"></span><span class="chart-style-label">캔들 · 이동평균선</span><span class="chart-tool-divider"></span><span class="chart-style-label">거래량</span><button type="button" class="btn btn-small" data-chart-indicators style="margin-left:7px">지표 설정</button></div><span class="chart-status"><i></i>차트 활성</span>${futures?'<div class="chart-history-actions"><label style="font-size:11px;display:inline-flex;align-items:center;gap:4px">과거 날짜 <input type="date" data-futures-history-date min="2017-04-03" style="font-size:11px;max-width:126px"></label><button type="button" data-futures-history-jump class="btn btn-small">이동</button><button type="button" data-futures-history-live class="btn btn-small">최근 차트</button></div>':''}</div><div class="chart-stage hfm-market-chart-stage"><div id="hfm-market-chart" class="hfm-market-chart" role="region" aria-label="가격 및 거래량 캔들 차트"><div class="hfm-market-chart-status">실시간 시세를 연결 중입니다…</div></div></div></section><section class="panel orderbook-panel"><div class="panel-head"><h3 class="panel-title">호가창</h3><span class="book-market-tag">${s.market}</span></div><div class="book-head"><span>수량</span><span>가격</span><span>건수</span></div><div id="book-rows"></div><div class="book-middle"><span class="mono" id="book-current">${knownQuote?shownPrice(p,s):"—"}</span><small class="muted tiny">${s.market}</small></div><div id="bid-rows"></div><div class="orderbook-foot"><span>매도 누적 <b id="ask-total">-</b></span><span>매수 누적 <b id="bid-total">-</b></span></div></section><section class="panel order-panel"><div class="panel-head"><h3 class="panel-title">주문 입력</h3><small class="muted tiny">매수 · 매도</small></div><div class="order-body"><div class="order-fields"><div><label class="label" for="order-type">주문 유형</label><div class="segment"><button data-order-type="market" class="${session.orderType==='market'?'active':''}">시장가</button><button data-order-type="limit" class="${session.orderType==='limit'?'active':''}">지정가</button></div></div><div><label class="label" for="qty">${futures?'주문 수량 (계약)':'주문 수량 (주)'}</label><input class="field" id="qty" type="number" min="1" max="100000" step="1" value="${session.qty}"><div class="quick-buttons">${[1,2,3,5,10].map(q=>`<button data-qty="${q}">${q}</button>`).join('')}</div></div><div id="price-field" class="${session.orderType==='limit'?'':'hidden'}"><label class="label" for="limit-price">지정 가격</label><input id="limit-price" class="field" type="number" min="${s.tick}" step="${s.tick}" value="${session.limit||p}"></div></div><div class="order-info"><div><span>주문 가능 금액</span><b class="mono" id="order-available">${accountReady?money(futures?available():data.stockCash):'—'}</b></div><div><span>${futures?'1계약 증거금':'예상 매수금액'}</span><b class="mono" id="order-margin">${money(s.margin)}</b></div><div><span>예상 수수료</span><b class="mono" id="order-fee">${money(fees(s.id,session.qty))}</b></div><div><span>실현손익</span><b class="mono">${accountReady?money(data.transactions.filter(t=>t.type==='trade'&&t.kind===kind).reduce((a,t)=>a+(t.pnl||0),0)):'—'}</b></div></div><div class="trade-buttons"><button id="buy-btn" class="btn-danger" data-submit="BUY" ${accountReady&&(!futures||tradingState.futuresReady)?'':'disabled title="거래 계좌 확인 후 이용할 수 있습니다."'}>매수</button><button id="sell-btn" class="btn-sell" data-submit="SELL" ${accountReady&&(!futures||tradingState.futuresReady)?'':'disabled title="거래 계좌 확인 후 이용할 수 있습니다."'}>매도</button></div></div></section></div><section class="panel bottom-panel" ${!futures&&stockUI.tab!=='chart'?'style="display:none"':''}><div class="tabbar">${[['positions','보유 포지션'],['pending','미체결'],['fills','체결 내역']].map(([key,label])=>`<button data-bottom="${key}" class="${session.bottom===key?'active':''}">${label}</button>`).join('')}</div><div class="table-scroll" id="bottom-content">${bottomTable()}</div></section>`}
+ const s=getSym(session.symbol);const knownQuote=s.kind==='stocks'?!!stockFeed.quotes[s.id]:!!futuresFeed.quotes[s.id];const p=price(s.id),ref=s.kind==='stocks'?(stockFeed.quotes[s.id]?.previousClose||s.price||1):(futuresFeed.quotes[s.id]?.previousClose||p||1),diff=knownQuote?p-ref:0;const d=knownQuote?diff/ref*100:0;const futures=kind==='futures';const accountReady=!appState.user||tradingState.loaded;const accountIssue=accountReady?((futures&&!tradingState.futuresReady)?'<section class="hfm-account-status" role="status"><span>'+X(tradingState.error||'해외선물 계좌를 확인하고 있습니다.')+'</span><button type="button" data-retry-trading>다시 조회</button></section>':''):'<section class="hfm-account-status" role="status"><span>'+X(tradingState.error||'거래 계좌를 조회하고 있습니다.')+'</span><button type="button" data-retry-trading>다시 조회</button></section>';const positions=data.positions.filter(x=>getSym(x.symbol).kind===kind),realized=data.transactions.filter(x=>x.type==='trade'&&x.kind===kind).reduce((a,x)=>a+(x.pnl||0),0),unpricedPositions=positions.filter(x=>kind==='stocks'&&!stockFeed.quotes[x.symbol]),unrealized=positions.reduce((a,x)=>a+(positionFloatingPnl(x)||0),0),stockCost=kind==='stocks'?positions.reduce((a,x)=>a+stockPositionCost(x),0):0,stockReturn=kind==='stocks'&&stockCost&&!unpricedPositions.length?unrealized/stockCost*100:null,stockMarketValue=kind==='stocks'&&!unpricedPositions.length?positions.reduce((a,x)=>a+price(x.symbol)*x.qty,0):null;return `${head(futures?'해외선물 거래':'국내주식 거래',futures?'글로벌 선물 상품의 차트·호가·주문·포지션을 한 화면에서 관리합니다.':'국내주식 시세와 주문 화면입니다.',instrumentSelect(kind))}${accountIssue}<div class="account-overview"><div class="account-overview-item"><span>계좌 평가금액</span><strong class="mono">${accountReady&&(futures||!unpricedPositions.length)?`<span ${futures?'id="futures-account-equity"':'id="stock-account-equity"'}>${money(futures?data.cash+unrealized:data.stockCash+stockMarketValue)}</span>`:"—"}</strong></div><div class="account-overview-item"><span>주문 가능금액</span><strong class="mono">${accountReady?money(futures?available():data.stockCash):'—'}</strong></div><div class="account-overview-item"><span>평가손익</span><strong class="mono ${vclass(unrealized)}">${accountReady&&(futures||!unpricedPositions.length)?`<span ${futures?'id="futures-unrealized"':'id="stock-unrealized"'}>${money(unrealized)}</span>`:"—"}</strong></div>${futures?'':'<div class="account-overview-item"><span>보유주식 수익률</span><strong id="stock-return-total" class="mono '+(stockReturn===null?'':vclass(stockReturn))+'">'+(stockReturn===null?'—':(stockReturn>=0?'+':'')+stockReturn.toFixed(2)+'%')+'</strong></div>'}<div class="account-overview-item"><span>실현손익</span><strong class="mono ${vclass(realized)}">${accountReady?money(realized):'—'}</strong></div><div class="account-overview-item"><span>보유 포지션</span><strong class="mono">${accountReady?positions.length:'—'}<small> 건</small></strong></div></div><div class="panel trade-header"><div class="instrument">${futures?"":stockLogo(s)}<div><div class="instrument-name">${name(s)}</div><div class="symbol-code">${s.code} · ${s.market} · ${futures?'해외선물':'국내주식'}</div></div><div> ${futures?'<div id="live-prices" style="font-size:12px;line-height:1.45;font-weight:600;overflow-wrap:anywhere">호가 확인 중</div>':""}<div id="trade-current" class="price-display mono ${vclass(diff)}">${knownQuote?shownPrice(p,s):futuresFeed.errors[s.id]?"시세 연결 지연":"시세 조회 중"}</div><div id="trade-change" class="market-change ${vclass(d)}">${knownQuote?(diff>=0?"+":"")+shownPrice(diff,s)+" ("+(d>=0?"+":"")+d.toFixed(2)+"%)":"—"}</div></div></div><div class="market-stats"><div>기준 시세<b class="mono">${knownQuote?shownPrice(ref,s):"—"}</b></div><div>최소 호가단위<b>${s.tick}</b></div><div>기준시장<b>${s.market}</b></div></div></div>${futures?'':stockTabBar()+stockInfoPage()}<div class="trading-layout ${futures?'':'stock-no-orderbook'}" ${!futures&&stockUI.tab!=='chart'?'style="display:none"':''}><section class="panel chart-panel"><div class="chart-header"><div class="chart-title-group"><strong class="panel-title">차트 분석</strong><small class="chart-symbol">${name(s)} · ${s.code}</small></div><div class="toolbar"><div class="segment" id="timeframes">${[...(futures?['1분','5분','15분','1시간','일봉']:['1분','3분','5분','15분','일봉','주봉','월봉','연봉'])].map(t=>`<button class="${session.tf===t?'active':''}" data-tf="${t}">${t}</button>`).join('')}</div></div></div><div class="chart-utilities"><div class="chart-toolbar-primary"><span class="chart-symbol-chip">${s.code}</span><span class="chart-tool-divider"></span><span class="chart-style-label">캔들 · 이동평균선</span><span class="chart-tool-divider"></span><span class="chart-style-label">거래량</span><button type="button" class="btn btn-small" data-chart-indicators style="margin-left:7px">지표 설정</button></div><span class="chart-status"><i></i>차트 활성</span>${futures?'<div class="chart-history-actions"><label style="font-size:11px;display:inline-flex;align-items:center;gap:4px">과거 날짜 <input type="date" data-futures-history-date min="2017-04-03" style="font-size:11px;max-width:126px"></label><button type="button" data-futures-history-jump class="btn btn-small">이동</button><button type="button" data-futures-history-live class="btn btn-small">최근 차트</button></div>':''}</div><div class="chart-stage hfm-market-chart-stage"><div id="hfm-market-chart" class="hfm-market-chart" role="region" aria-label="가격 및 거래량 캔들 차트"><div class="hfm-market-chart-status">실시간 시세를 연결 중입니다…</div></div></div></section><section class="panel orderbook-panel"><div class="panel-head"><h3 class="panel-title">호가창</h3><span class="book-market-tag">${s.market}</span></div><div class="book-head"><span>수량</span><span>가격</span><span>구분</span></div><div id="book-rows"></div><div class="book-middle"><span class="mono" id="book-current">${knownQuote?shownPrice(p,s):"—"}</span><small class="muted tiny">${s.market}</small></div><div id="bid-rows"></div><div class="orderbook-foot"><span>매도 1호가 <b id="ask-total">-</b></span><span>매수 1호가 <b id="bid-total">-</b></span></div></section><section class="panel order-panel"><div class="panel-head"><h3 class="panel-title">주문 입력</h3><small class="muted tiny">매수 · 매도</small></div><div class="order-body"><div class="order-fields"><div><label class="label" for="order-type">주문 유형</label><div class="segment"><button data-order-type="market" class="${session.orderType==='market'?'active':''}">시장가</button><button data-order-type="limit" class="${session.orderType==='limit'?'active':''}">지정가</button></div></div><div><label class="label" for="qty">${futures?'주문 수량 (계약)':'주문 수량 (주)'}</label><input class="field" id="qty" type="number" min="1" max="100000" step="1" value="${session.qty}"><div class="quick-buttons">${[1,2,3,5,10].map(q=>`<button data-qty="${q}">${q}</button>`).join('')}</div></div><div id="price-field" class="${session.orderType==='limit'?'':'hidden'}"><label class="label" for="limit-price">지정 가격</label><input id="limit-price" class="field" type="number" min="${s.tick}" step="${s.tick}" value="${session.limit||p}"></div></div><div class="order-info"><div><span>주문 가능 금액</span><b class="mono" id="order-available">${accountReady?money(futures?available():data.stockCash):'—'}</b></div><div><span>${futures?'1계약 증거금':'예상 매수금액'}</span><b class="mono" id="order-margin">${money(s.margin)}</b></div><div><span>예상 수수료</span><b class="mono" id="order-fee">${money(fees(s.id,session.qty))}</b></div><div><span>실현손익</span><b class="mono">${accountReady?money(data.transactions.filter(t=>t.type==='trade'&&t.kind===kind).reduce((a,t)=>a+(t.pnl||0),0)):'—'}</b></div></div><div class="trade-buttons"><button id="buy-btn" class="btn-danger" data-submit="BUY" ${accountReady&&(!futures||tradingState.futuresReady)?'':'disabled title="거래 계좌 확인 후 이용할 수 있습니다."'}>매수</button><button id="sell-btn" class="btn-sell" data-submit="SELL" ${accountReady&&(!futures||tradingState.futuresReady)?'':'disabled title="거래 계좌 확인 후 이용할 수 있습니다."'}>매도</button></div></div></section></div><section class="panel bottom-panel" ${!futures&&stockUI.tab!=='chart'?'style="display:none"':''}><div class="tabbar">${[['positions','보유 포지션'],['pending','미체결'],['fills','체결 내역']].map(([key,label])=>`<button data-bottom="${key}" class="${session.bottom===key?'active':''}">${label}</button>`).join('')}</div><div class="table-scroll" id="bottom-content">${bottomTable()}</div></section>`}
 function bottomTable(){
  const close=session.page==='futures'&&session.bottom==='positions'&&tradingState.loaded&&tradingState.futuresReady&&data.orders.find(o=>o.internalFutures&&o.status==='filled'&&o.action==='CLOSE');
  const recent=close?'<div style="padding:8px;line-height:1.65">최근 청산 체결 · '+X(close.symbol)+' · '+fmt(close.qty)+'계약 · '+X(dt(close.at))+' · 체결가 '+X(String(close.fillPrice))+' · 주문번호 '+X(String(close.id).slice(0,8))+'</div>':'';
@@ -696,65 +720,45 @@ function bottomTable(){
 function accountTable(){if(session.bottom==='positions')return `<table class="data-table"><thead><tr><th>종목명</th><th>방향</th><th class="num">수량</th><th class="num">평균단가</th><th class="num">현재가</th><th class="num">평가손익</th>${session.page==="stocks"?'<th class="num">수익률</th>':""}<th>진입시각</th><th>관리</th></tr></thead><tbody>${orderRows(true)}</tbody></table>`;const want=session.bottom==='pending'?'open':'filled';const orders=data.orders.filter(o=>(o.status===want||(want==='open'&&o.serverHeld))&&getSym(o.symbol).kind===(session.page==='stocks'?'stocks':'futures'));return `<table class="data-table"><thead><tr><th>주문시간</th><th>종목</th><th>방향</th><th>유형</th><th class="num">수량</th><th class="num">가격</th><th>상태</th><th>관리</th></tr></thead><tbody>${orders.length?orders.slice().reverse().map(o=>{const s=getSym(o.symbol);return `<tr><td>${dt(o.at)}</td><td>${name(s)}</td><td>${directionLabel(o.side)}</td><td>${o.type==='limit'?'지정가':'시장가'}</td><td class="num mono">${o.qty}</td><td class="num mono">${shownPrice(o.fillPrice??o.limit??price(o.symbol),s)}</td><td>${o.serverHeld?'서버 보류 · 미체결':o.status==='open'?'대기':'체결'}</td><td>${o.status==='open'?`<button class="btn btn-small" data-cancel="${o.id}">취소</button>`:'—'}</td></tr>`}).join(''):'<tr><td colspan="8" class="empty-state">내역이 없습니다.</td></tr>'}</tbody></table>`}
 async function pullFuturesTop(id){
  if(!["NQ","MNQ","ES","MES","GC","MGC","CL","MCL"].includes(id)||futuresFeed.topPending.has(id))return;
- if(Date.now()-(futuresFeed.topLast[id]||0)<5000)return;
+ if(Date.now()-(futuresFeed.topLast[id]||0)<900)return;
  futuresFeed.topLast[id]=Date.now();futuresFeed.topPending.add(id);
  try{
-  const r=await fetch("/api/futures/top-of-book?product="+encodeURIComponent(id),{cache:"no-store",credentials:"same-origin"});
+  const r=await fetch("/api/futures/top-of-book?product="+encodeURIComponent(id),{signal:timeoutSignal(4000),cache:"no-store",credentials:"same-origin"});
   const j=await r.json().catch(()=>({}));
+  if(j.product===id&&j.contract===futuresFeed.top[id]?.contract&&Date.parse(j.asOf)<Date.parse(futuresFeed.top[id]?.asOf))return;
   futuresFeed.top[id]=r.ok&&j.available&&j.bid&&j.ask?j:{available:false,reason:(!r.ok?(j.reason||j.error||"UNAVAILABLE"):(j.reason||(j.stale?"STALE":"NO_DATA")))};
  }catch{futuresFeed.top[id]={available:false,reason:"NETWORK_ERROR"}}
  finally{futuresFeed.topPending.delete(id);
   if(session.on){if(session.page==="futures"&&session.symbol===id)renderTopOfBook(id);refreshPositionPnL()}}
 }
-// Display-only simulated depth: never used for execution, pricing or eligibility.
-function sampleDisplayDepth(id){
- const earlier=futuresFeed.displayDepth[id];
- if(earlier&&Date.now()-earlier.updatedAt<800)return earlier;
- const range=(min,max)=>Math.floor(Math.random()*(max-min+1))+min;
- const result={
-  ask:Array.from({length:10},()=>({size:range(12,420),count:range(1,24)})),
-  bid:Array.from({length:10},()=>({size:range(12,420),count:range(1,24)})),
-  updatedAt:Date.now(),simulation:true
- };
- futuresFeed.displayDepth[id]=result;
- return result;
-}
 function renderTopOfBook(id){
- const ask=$('#book-rows'),bid=$('#bid-rows');if(!ask||!bid)return;
- const symbol=getSym(id),top=futuresFeed.top[id],tick=Number(symbol.tick)||0.25;
- const validTop=!!(top?.available&&top.ask?.price>0&&top.bid?.price>0);
- const quote=futuresFeed.quotes[id];
- const basePrice=Number(quote?.price)||0;
- // Real prices come from the live L1 quote, never from simulated quantities.
- const askStart=validTop?top.ask.price:(basePrice?Math.ceil((basePrice+tick)/tick)*tick:0);
- const bidStart=validTop?top.bid.price:(basePrice?Math.floor((basePrice-tick)/tick)*tick:0);
- if(!(askStart>0&&bidStart>0)){
-  ask.innerHTML='<div class="stock-orderbook-empty">호가 가격대를 조회하고 있습니다.</div>';
-  bid.replaceChildren();
-  if($('#ask-total'))$('#ask-total').textContent='—';
-  if($('#bid-total'))$('#bid-total').textContent='—';
-  return;
+ const ask=$('#book-rows'),bid=$('#bid-rows');
+ if(!ask||!bid||session.symbol!==id||session.page!=="futures")return;
+ const symbol=getSym(id),top=freshBook(id),tick=Number(symbol.tick)||0.25;
+ const key=id+"|"+(futuresPeriods[session.tf]||"1min"),past=futuresFeed.historyView[key];
+ const note=$('#live-prices'),current=$('#book-current'),tickData=liveTicks[id];
+ const recent=tickData&&tickData.month===top?.contract&&Date.now()-tickData.stamp<15000;
+ if(note)note.textContent=(past?'과거 차트 · 현재 호가 별도':top?top.contract+'  매수 '+shownPrice(top.bid.price,symbol)+'  /  매도 '+shownPrice(top.ask.price,symbol):'호가 확인 중');
+ if(current){current.textContent=price(id)>0?shownPrice(price(id),symbol):'—';current.title=recent?'최근 체결가':'최근 조회 가격';}
+ const caption=$('.book-middle small');if(caption)caption.textContent=recent?'체결가':'최근가';
+ const size=x=>Number.isFinite(x?.size)&&x.size>=0?fmt(x.size):'—';
+ if($('#ask-total'))$('#ask-total').textContent=size(top?.ask);
+ if($('#bid-total'))$('#bid-total').textContent=size(top?.bid);
+ if(!top){
+  ask.innerHTML='<div class="stock-orderbook-empty">유효한 호가 대기 중</div>';bid.replaceChildren();return;
  }
- const depth=sampleDisplayDepth(id);
- const maxSize=Math.max(1,...depth.ask.map(x=>x.size),...depth.bid.map(x=>x.size));
- const row=(side,index)=>{
-  const level=side==='ask'?9-index:index;
-  const referencePrice=roundTick((side==='ask'?askStart:bidStart)+(side==='ask'?level:-level)*tick,tick);
-  const display=depth[side][level],size=display.size,count=display.count;
-  const width=Math.max(3,Math.round(size/maxSize*80));
-  const actualPrice=validTop&&level===0;
-  const priceLabel=actualPrice?'실제 1호가 가격 · 화면용 수량/건수':'호가 간격 참고 가격 · 화면용 수량/건수';
-  return '<div class="book-row '+side+' '+(actualPrice?'is-real':'is-reference')+'" data-book-price="'+referencePrice+'" title="'+priceLabel+' · 클릭 시 지정가 입력" role="button" tabindex="0">'+
-   '<span class="level-bar" style="width:'+width+'%"></span>'+
-   '<span class="mono">'+fmt(size)+'</span>'+
-   '<strong class="mono '+side+'-price">'+shownPrice(referencePrice,symbol)+'</strong>'+
-   '<span class="mono">'+fmt(count)+'</span></div>';
- };
- ask.innerHTML=Array.from({length:10},(_,i)=>row('ask',i)).join('');
+ const maxSize=Math.max(1,top.ask.size||0,top.bid.size||0);
+ function row(side,i){
+  const level=side==='ask'?9-i:i,x=top[side],real=level===0;
+  const px=roundTick(Number(x.price)+(side==='ask'?level:-level)*tick,tick);
+  const width=real?Math.round((x.size||0)/maxSize*80):0;
+  const label=real?(side==='ask'?'매도':'매수'):'참고';
+  return '<div class="book-row '+side+' '+(real?'is-real':'is-reference')+'" data-book-price="'+px+'" title="'+(real?'최우선 호가':'지정가 입력용 가격 간격 · 잔량 미제공')+'" role="button" tabindex="0"><span class="level-bar" style="width:'+width+'%"></span><span class="mono">'+(real?size(x):'—')+'</span><strong class="mono '+side+'-price">'+shownPrice(px,symbol)+'</strong><span>'+label+'</span></div>';
+ }
+ const tag=[id,top.contract,top.asOf,top.bid.price,top.ask.price,top.bid.size,top.ask.size].join('|');
+ if(ask.dataset.snapshot===tag&&bid.childElementCount)return;
+ ask.dataset.snapshot=tag;ask.innerHTML=Array.from({length:10},(_,i)=>row('ask',i)).join('');
  bid.innerHTML=Array.from({length:10},(_,i)=>row('bid',i)).join('');
- const askSum=depth.ask.reduce((sum,x)=>sum+x.size,0),bidSum=depth.bid.reduce((sum,x)=>sum+x.size,0);
- if($('#ask-total'))$('#ask-total').textContent=fmt(askSum);
- if($('#bid-total'))$('#bid-total').textContent=fmt(bidSum);
 }
 function selectBookPrice(value){
  const number=Number(value),symbol=getSym(session.symbol);
@@ -1068,7 +1072,7 @@ $('#notification-button').onclick=async()=>{
  if(!appState.user||!session.on||tradingState.pending||tradingState.retryTimer||document.hidden)return;
  const active=session.page==='futures'||session.page==='orders'||session.page==='pnl';
  if(Date.now()-tradingState.lastAt>=(active?5000:30000))syncTradingState()
-},3000);setInterval(()=>{if(session.on&&session.page==='stocks')loadStockView()},15000);setInterval(()=>{if(session.on&&session.page==='futures')loadFuturesView()},20000);setInterval(pullFuturesChartTrades,4500);setInterval(manageFuturesLiveStream,1200);setInterval(()=>{if(session.on&&session.page==='futures')pullFuturesTop(session.symbol)},5500);setInterval(()=>{if(session.on&&session.page==='futures')refreshPositionPnL()},1000);setInterval(()=>{if(session.on&&session.page==='futures')renderTopOfBook(session.symbol)},850);save();
+},3000);setInterval(()=>{if(session.on&&session.page==='stocks')loadStockView()},15000);setInterval(()=>{if(session.on&&session.page==='futures')loadFuturesView()},20000);setInterval(pullFuturesChartTrades,3500);setInterval(manageFuturesLiveStream,1200);setInterval(()=>{if(session.on&&session.page==='futures')pullFuturesTop(session.symbol)},1000);setInterval(()=>{if(session.on&&session.page==='futures')refreshPositionPnL()},1000);setInterval(()=>{if(session.on&&session.page==='futures')renderTopOfBook(session.symbol)},850);save();
 })();
 
 </script><script src="/hfm-watchlist.js?v=20261118e" defer></script></body></html>
