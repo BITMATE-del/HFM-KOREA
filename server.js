@@ -42,7 +42,7 @@ async function massiveFetch(path,params){
  if(!key)return {code:"MISSING_KEY",ok:false};
  const now=Date.now(),id=path+"?"+new URLSearchParams(params).toString();
  const cached=massiveState.cache.get(id);
- if(cached && now-cached.at<(path.startsWith("/futures/v1/trades/")||path.startsWith("/futures/v1/quotes/")?3500:path.startsWith("/futures/v1/aggs/")?15000:180000))return cached.value;
+ if(cached && now-cached.at<(path.startsWith("/futures/v1/quotes/")?850:path.startsWith("/futures/v1/trades/")?3500:path.startsWith("/futures/v1/aggs/")?15000:180000))return cached.value;
  if(massiveState.pending.has(id))return massiveState.pending.get(id);
  if(now<massiveState.nextAt)return {code:"COOLDOWN",ok:false,retryAfter:Math.ceil((massiveState.nextAt-now)/1000)};
  // Globally serialized across all check routes, leaving room under 5/minute.
@@ -270,8 +270,8 @@ const liveChartStream=futuresLiveStream.createBridge({
  }
 });
 const host="0.0.0.0",port=Number(process.env.PORT||3000);
-const oldName="HFM-HTS-Setup-1.1.0-x64.exe",oldHash="459718eaa22c4806cb034b1839ef39c9276fe126a71579f730efd0687561d6b6";
-const setupName="HFM-HTS-Setup-2.0.0-x64.exe",setupDigest="7d4bd78bb47b0d2f4788ad9ee67b6a537f04c526c41ed24f9269f8b300426935";
+const oldName="HFM-HTS-Setup-2.0.0-x64.exe",oldHash="7d4bd78bb47b0d2f4788ad9ee67b6a537f04c526c41ed24f9269f8b300426935";
+const setupName="HFM-HTS-Setup-2.0.1-x64.exe",setupDigest="728379ffd17e57c997b24dd47847c71a51ac0c0447194d6c8cda0700f884d90f";
 let setupBytes;
 try{
  const bytes=fs.readFileSync(path.join(root,"installers",setupName));
@@ -343,7 +343,7 @@ http.createServer(async (req,res)=>{
   if(url.pathname==="/api/hts/release"&&req.method==="GET"){
    const {HFM_HTS_VERSION:version,HFM_HTS_URL:url,HFM_HTS_SHA256:sha256}=process.env;
    const available=/^\d+\.\d+\.\d+$/.test(version||"")&&/^([a-f0-9]{64})$/i.test(sha256||"")&&String(url||"").startsWith("https://github.com/BITMATE-del/HFM-KOREA/releases/download/");
-   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:!!setupBytes,version:"2.0.0",channel:"download",sha256:setupDigest});
+   return jsonResponse(res,200,available?{available,version,url,sha256}:{available:!!setupBytes,version:"2.0.1",channel:"download",sha256:setupDigest});
   }
   if(url.pathname==="/api/futures/top-of-book"){
    if(req.method!=="GET")return jsonResponse(res,405,{error:"METHOD_NOT_ALLOWED"});
