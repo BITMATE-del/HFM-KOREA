@@ -87,7 +87,7 @@ test("HSI displays full maintenance instead of exposing order controls",()=>{
  const start=html.indexOf("function tradePage(kind){"),end=html.indexOf("function bottomTable(){",start);
  assert.ok(start>0&&end>start);
  const rendered=vm.runInNewContext(html.slice(start,end)+"\ntradePage('futures')",{
-  session:{symbol:"HSI"},head:()=>'<header>해외선물 거래</header>',
+  session:{symbol:"HSI"},orderRows:positions=>{assert.equal(positions,true);return ""},head:()=>'<header>해외선물 거래</header>',
   instrumentSelect:()=>'<select id="symbol-select"><option value="HSI">항셍지수</option></select>'
  });
  assert.match(rendered,/현재 점검 중인 종목입니다/);
@@ -99,12 +99,12 @@ test("account recovery retains the last verified snapshot and isolates futures e
  assert.match(html,/tradingState\.futuresReady=futures\.status==='fulfilled'/);
  assert.match(html,/tradingState\.lastFutures\|\|\{orders:\[\],positions:\[\]\}/);
  assert.match(html,/scheduleTradingStateRetry\(\)/);
- assert.match(html,/AbortSignal\.timeout\(9500\)/);
+ assert.match(html,/timeoutSignal\(9500\)/);
  assert.doesNotMatch(html,/Promise\.all\(\[apiCall\('\/api\/trading\/state'\),apiCall\('\/api\/futures\/internal\/state'\)\]\)/);
  assert.match(html,/if\(getSym\(session\.symbol\)\.kind==='futures'&&!tradingState\.futuresReady\)/);
 });
 test("futures quote status cannot hang indefinitely or throw while the quote is missing",()=>{
- assert.match(html,/AbortSignal\.timeout\(27000\)/);
+ assert.match(html,/timeoutSignal\(27000\)/);
  assert.match(html,/},7500\);/);
  assert.match(html,/clearTimeout\(slowTimer\)/);
  assert.match(html,/err\?\.name==="AbortError"\|\|err\?\.name==="TimeoutError"/);

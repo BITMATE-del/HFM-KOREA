@@ -39,7 +39,11 @@ try{
  await submit(p,'signup-form','/api/auth/register',201);
  await login(p);await login(admin,true);console.log('PASS signup and separate logins');
  await tab(admin,'members');await admin.waitForSelector('[data-open-member]');await admin.click('[data-open-member]');await admin.waitForSelector('#member-back');await admin.click('#member-back');await admin.waitForSelector('#member-find');
- await tab(admin,'notices');await fields(admin,'notice-form',{title:'Fixture notice',body:'Sample body'});await admin.check('#notice-form [name=visible]');await submit(admin,'notice-form','/api/admin/notices',201);
+ await admin.route('**/api/admin/overview',async r=>{await wait(450);await r.continue()});
+ const slow=admin.waitForResponse(r=>r.url().endsWith('/api/admin/overview'));await tab(admin,'overview');await tab(admin,'notices');await slow;await wait(120);
+ await fields(admin,'notice-form',{title:'Fixture notice',body:'Sample body'});await admin.check('#notice-form [name=visible]');await submit(admin,'notice-form','/api/admin/notices',201);
+ await p.route('**/api/notices',r=>r.fulfill({status:503,json:{error:'TEST'}}),{times:1});
+ await nav(p,'notices');await p.getByText('공지사항을 불러올 수 없습니다.').waitFor();
  await nav(p,'notices');await p.waitForSelector('.notice-item');assert.match(await p.innerText('.notice-list'),/Fixture notice/);console.log('PASS members and notice');
  for(const [kind,amount] of [['deposit',3000000],['withdraw',10000]]){
  await nav(p,'wallet');await wait(150);await p.click('[data-wallet-tab="'+kind+'"]');
@@ -51,7 +55,7 @@ try{
  await admin.click('[data-decision=APPROVED]');assert((await done).ok());await admin.waitForSelector('[data-decision=APPROVED]',{state:'detached'});
  console.log('PASS '+kind+' and approval');
  }
- await p.reload();await p.waitForSelector('#platform');console.log('trade', (await p.innerText('#platform')).slice(-480));await p.waitForSelector('#buy-btn:enabled');
+ await p.reload();await p.waitForSelector('#platform');await p.waitForSelector('#buy-btn:enabled');
  await p.fill('#qty','2');await p.click('#buy-btn');await p.click('#modal-ok');await p.waitForSelector('[data-close]');
  await p.reload();await p.waitForSelector('[data-close]');console.log('PASS trade and reload');
  const api=async(path,body)=>{
@@ -72,6 +76,11 @@ try{
  assert.equal(changed.order.status,'HELD');await api('cancel',{id:changed.order.id});
  assert(!(await api('state')).orders.some(x=>x.status==='HELD'));console.log('PASS amend cancel');
  await tab(admin,'trading');await admin.waitForSelector('#app table');
+ await nav(p,'support');await p.waitForSelector('#chat-form');
+ await fields(p,'chat-form',{message:'test question'});await submit(p,'chat-form','/api/support/messages',201);
+ await tab(admin,'support');await admin.click('[data-thread]');await fields(admin,'support-reply',{message:'test reply'});
+ await submit(admin,'support-reply','/api/admin/support/'+(await p.request.get(origin+'/api/auth/me').then(r=>r.json())).user.id,201);
+ await nav(p,'support');await p.getByText('test reply',{exact:false}).first().waitFor();console.log('PASS support thread');
  await nav(p,'account');await fields(p,'account-password-form',{current:pass,next:pass+'2',verify:pass+'2'});await submit(p,'account-password-form','/api/account/password');
  await login(p,false,pass+'2');await p.click('#sign-out');await p.click('#modal-ok');await p.waitForSelector('#login-form');
  console.log('PASS password and logout');assert.deepEqual(errors,[]);

@@ -22,7 +22,7 @@ test('mobile positions distinguish loading, settled, and delayed display',()=>{
  assert.match(c.bottomTable(),/계좌 확인 중/);
  state.loaded=true;state.futuresReady=true;
  c.data.orders.push({symbol:'NQ',qty:2,action:'CLOSE',id:'1234',internalFutures:true,status:'filled',at:'2026',fillPrice:21001});
- assert.match(c.bottomTable(),/최근 청산 체결 · NQ · 2계약/);
+ assert.doesNotMatch(c.bottomTable(),/최근 청산 체결/);assert.match(c.bottomTable(),/보유 포지션이 없습니다/);
  state.error='stale';state.futuresReady=false;
  assert.match(c.bottomTable(),/갱신 지연/);assert.doesNotMatch(c.bottomTable(),/보유 포지션이 없습니다/);
 });

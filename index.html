@@ -684,7 +684,7 @@ function endSession(){
  $('#main-content').replaceChildren();location.replace('/');
 }
 async function apiCall(path,method='GET',body){
- const current=appState.user;const r=await fetch(path,{signal:window.AbortSignal?.timeout?.(20000),method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const current=appState.user;const r=await fetch(path,{signal:timeoutSignal(20000),method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({error:'INVALID_RESPONSE'}));
  if(r.status===401&&current&&current===appState.user&&!path.startsWith('/api/auth/')&&path!=='/api/account/password')endSession();
  if(!r.ok)throw Error(j.error||'SERVER_UNAVAILABLE');
@@ -709,18 +709,20 @@ async function restoreAccount(){
  catch{ /* show login screen when database is temporarily unavailable */ }
 }
 $('#login-form').onsubmit=async e=>{
- e.preventDefault();const f=e.currentTarget;const out=$('#auth-alert');out.textContent='로그인 중...';
+ e.preventDefault();const f=e.currentTarget;const out=$('#auth-alert');if(f.dataset.busy)return;f.dataset.busy='1';out.textContent='로그인 중...';
  try{const res=await apiCall('/api/auth/login','POST',{id:f.elements.id.value,password:f.elements.password.value});appState.user=res.user;f.elements.password.value='';out.textContent='';login(res.user.username)}
  catch(err){out.textContent=({INVALID_LOGIN:'아이디 또는 비밀번호를 확인하세요.',ACCOUNT_FROZEN:'이용이 제한된 계정입니다.',TOO_MANY_ATTEMPTS:'로그인 시도가 많습니다. 잠시 후 다시 시도하세요.'}[err.message]||'로그인에 실패했습니다.')}
+ finally{delete f.dataset.busy}
 };
 $('#signup-form').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,out=$('#auth-alert');
  if(f.elements.password.value!==f.elements.confirm.value){out.textContent='비밀번호가 일치하지 않습니다.';return}
  if(f.elements.password.value.length<10){out.textContent='비밀번호는 10자 이상이어야 합니다.';return}
- out.textContent='회원가입 처리 중...';
+ if(f.dataset.busy)return;f.dataset.busy='1';out.textContent='회원가입 처리 중...';
  try{await apiCall('/api/auth/register','POST',{id:f.elements.id.value,password:f.elements.password.value,passwordConfirm:f.elements.confirm.value,name:f.elements.name.value,birthDate:f.elements.birthDate.value,phone:f.elements.phone.value,managerName:f.elements.managerName.value,bank:f.elements.bank.value,accountNumber:f.elements.accountNumber.value,accountHolder:f.elements.accountHolder.value,agree:f.elements.agree.checked});
  f.reset();showAuth('login');$('#auth-alert').textContent='가입이 완료됐습니다. 아이디와 비밀번호로 로그인하세요.'}
  catch(err){out.textContent=err.message==='DUPLICATE_USERNAME'?'이미 사용 중인 아이디입니다.':err.message==='INVALID_REGISTRATION'?'가입 정보를 확인해 주세요.':'회원가입에 실패했습니다.'}
+ finally{delete f.dataset.busy}
 };$$('[data-auth]').forEach(b=>b.onclick=()=>showAuth(b.dataset.auth));
 const name=s=>X(s.name),vclass=n=>n>=0?'gain':'loss';
 function head(title,sub,extra=''){return `<div class="page-head"><div><h1 class="page-title">${title}</h1>${sub?`<p class="page-sub">${sub}</p>`:''}</div><div class="toolbar">${extra}</div></div>`}

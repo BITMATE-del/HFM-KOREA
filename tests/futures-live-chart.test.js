@@ -16,7 +16,7 @@ test("live futures trade samples update only the current chart bar, never invent
   trades:[{timestamp:t+2000,price:204,size:2,sequence:"5"},{timestamp:t+3000,price:203,size:4,sequence:"6"}]});
  assert.equal(out.changed,true);
  assert.equal(out.candles.length,2);
- assert.deepEqual(out.candles.at(-1),{time:1763600460,open:204,high:204,low:203,close:203,volume:6,livePartial:true});
+ assert.deepEqual(out.candles.at(-1),{time:1763600460,open:204,high:204,low:203,close:203,volume:6,livePartial:true,liveAt:t+3000});
  const again=rec.record({product:"NQ",contract:"NQZ6",period:"1min",candles:out.candles,now,
   trades:[{timestamp:t+2000,price:204,size:2,sequence:"5"}]});
  assert.equal(again.changed,false);
@@ -40,7 +40,7 @@ test("live chart never changes existing order engine or passes through stale sou
  assert.match(server,/MASSIVE_FUTURES_PAID!=="true"/);
  assert.match(server,/\/futures\/v1\/trades\//);
  assert.match(server,/LOGIN_REQUIRED/);
- assert.match(html,/setInterval\(pullFuturesChartTrades,4500\)/);
+ assert.match(html,/setInterval\(pullFuturesChartTrades,3500\)/);
  assert.match(html,/if\(d\.delayed\|\|d\.ageSeconds===null\|\|d\.ageSeconds>15\)return/);
  assert.match(chart,/data\.at\(-1\)\?\.high,data\.at\(-1\)\?\.low/);
 });
@@ -50,8 +50,8 @@ test("futures chart toolbar keeps history actions grouped and rejects sparse sam
  const css=fs.readFileSync(path.join(__dirname,"../hfm-theme.css"),"utf8");
  assert.match(html,/class="chart-history-actions"/);
  assert.match(html,/class="chart-status"><i><\/i>차트 활성<\/span>\$\{futures\?/);
- assert.match(html,/if\(base\.candles\.at\(-1\)\?\.livePartial!==true\)return/);
- assert.match(html,/bar\.time>providerLast/);
+ assert.ok(html.includes('if(!bar.livePartial||!bar.liveAt||bar.time<last||Date.now()-bar.liveAt>30000)continue'));
+ assert.ok(html.includes('const snapshot=merged.get(bar.time)'));
  assert.match(css,/chart-history-actions/);
  assert.match(css,/grid-template-columns:minmax\(0,1fr\) max-content/);
  assert.match(css,/white-space:nowrap!important/);

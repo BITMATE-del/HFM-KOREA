@@ -44,7 +44,7 @@ test("client requests same-origin authenticated SSE and uses REST samples as fal
  assert.match(stream,/await auth\(req\)/);
  assert.match(stream,/text\/event-stream/);
  assert.match(page,/new EventSource\("\/api\/futures\/live\?product="/);
- assert.match(page,/futuresStreamLastBar<12000/);
+ assert.match(page,/futuresStreamLastBar<3500/);
  assert.match(chart,/old\.candles\.update/);
  assert.doesNotMatch(stream,/\/api\/futures\/internal\/order|\/api\/stocks\/internal/);
  const scripts=[...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
