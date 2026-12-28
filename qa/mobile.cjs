@@ -7,7 +7,7 @@ page.on('pageerror',e=>console.log('err',e.message.slice(0,110)));
 page.on('console',m=>{if(m.text().includes('HFM_RENDER'))console.log(m.text())});
 await page.route('**/*',r=>{
  let path=new URL(r.request().url()).pathname;
- if(path==='/')return r.fulfill({body:fs.readFileSync("index.html","utf8").replace("const liveTicks=", "window.t={session,futuresFeed,manageFuturesLiveStream,pullFuturesTop,pullFuturesChartTrades,pullFuturesMarket,renderTopOfBook};const liveTicks="),contentType:"text/html"});
+ if(path==='/')return r.fulfill({body:fs.readFileSync("index.html","utf8").replace("const liveTicks=", "window.t={session,syncTradingState,tradingState,futuresFeed,manageFuturesLiveStream,pullFuturesTop,pullFuturesChartTrades,pullFuturesMarket,renderTopOfBook};const liveTicks="),contentType:"text/html"});
  if(path==='/vendor/lightweight-charts.js')return r.fulfill({path:"node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js",contentType:"application/javascript"});
  const url=new URL(r.request().url()),period=url.searchParams.get("period"),product=url.searchParams.get("product"),contract="NQH7";
  const time=Math.floor(Date.now()/60000)*60;
@@ -24,12 +24,23 @@ await page.addInitScript(()=>{window.EventSource=class extends EventTarget{const
 await page.goto("https://isolated.test/");await page.waitForTimeout(600);
 page.setDefaultTimeout(4000);
 const assert=require('node:assert/strict'),m=page.locator('#menu-toggle'),d=page.locator('#mobile-drawer');
+await page.waitForSelector('[data-close]',{state:'attached'});
+mode=1;await page.evaluate(()=>t.syncTradingState());
+await page.waitForFunction(()=>!t.tradingState.pending&&!t.tradingState.futuresReady);
+assert(await page.locator('[data-close]').count());assert(await page.isDisabled('#buy-btn'));
+mode=0;await page.evaluate(()=>t.syncTradingState());
+await page.waitForFunction(()=>t.tradingState.futuresReady);
+assert(await page.locator('[data-close]').count());
+const theme=page.locator('#theme-button'),dark=()=>page.evaluate(()=>document.body.classList.contains('dark'));
+if(await theme.isVisible()){let prev=await dark();await theme.click();assert.notEqual(prev,await dark());await theme.click();assert.equal(prev,await dark())}
 if(width<900){
  await m.tap();assert(await d.isVisible());assert.equal(await d.locator('[data-destination]').count(),9);
  await d.locator('[data-destination="notices"]').tap();assert(!(await d.isVisible()));assert.equal(await page.evaluate(()=>t.session.page),'notices');
  await m.tap();await page.touchscreen.tap(width-5,140);assert(!(await d.isVisible()));
  await m.tap();await page.locator('#drawer-close').tap();assert(!(await d.isVisible()));
  await m.tap();await page.keyboard.press("Escape");await d.waitFor({state:'hidden'});
+ for(const dest of ['orders','pnl','account','support','wallet','calendar','stocks']){
+ await m.tap();await d.locator('[data-destination="'+dest+'"]').tap();assert(!(await d.isVisible()));assert.equal(await page.evaluate(()=>t.session.page),dest)}
  await m.tap();await d.locator('[data-destination="futures"]').tap();assert.equal(await page.evaluate(()=>t.session.page),'futures');
 }else{assert(!(await m.isVisible()));await page.locator('#sidebar [data-page=notices]').click();assert.equal(await page.evaluate(()=>t.session.page),'notices')}
 assert.deepEqual(errors,[]);console.log('PASS navigation',width);await page.close()}

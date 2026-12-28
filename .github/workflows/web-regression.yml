@@ -26,4 +26,4 @@ jobs:
       - if: always()
         run: node qa/chart.cjs
       - if: always()
-        run: npm test > /tmp/results || { grep -E "✖|ℹ" /tmp/results | cut -c1-180; exit 1; }
+        run: npm test > /tmp/results && tail -9 /tmp/results || { grep -E "✖|ℹ" /tmp/results | cut -c1-180; exit 1; }

@@ -25,7 +25,7 @@
  $("login").onsubmit=async e=>{e.preventDefault();var f=e.target;try{var r=await api("/api/auth/login","POST",{id:f.elements.id.value,password:f.elements.password.value});f.elements.password.value="";if(r.user.role!=="ADMIN"){await api("/api/auth/logout","POST",{});throw Error("ADMIN_REQUIRED")}authenticated(r.user)}catch(err){message(err.message,true)}};
  $("logout").onclick=async()=>{try{await api("/api/auth/logout","POST",{});unauth()}catch{if(user)alert("로그아웃 실패. 다시 시도하세요.")}};
  $("tabs").onclick=e=>{var b=e.target.closest("[data-tab]");if(!b)return;tab=b.dataset.tab;selectedThread=null;editingNotice=null;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));render()};
- async function render(){const view=++viewVersion;
+ async function render(){const view=++viewVersion,requestedTab=tab;
   var root=$("app");root.innerHTML='<div class="card muted">조회 중...</div>';
   try{
    if(tab==="overview"){var r=await api("/api/admin/overview");if(view!==viewVersion)return;root.innerHTML='<div class="grid">'+[["전체 회원",r.members],["활성 회원",r.active],["공지사항",r.notices],["상담 메시지",r.messages]].map(x=>'<section class="card"><div class="label">'+x[0]+'</div><div class="metric">'+Number(x[1]||0).toLocaleString()+'</div></section>').join("")+'</div><div class="card"><h2>관리 항목</h2><p>회원 동결, 공지 게시·수정, 상담 회신 내역은 서버 데이터베이스에 저장됩니다.</p></div>'}
@@ -35,7 +35,7 @@
    if(tab==="funding")await funding();
    if(tab==="trading")await trading();
    if(tab==="stockEvents")await stockEvents();
-  }catch(e){if(view!==viewVersion)return;root.innerHTML='<div class="card error">조회 실패: '+esc(e.message)+'</div>'}
+  }catch(e){if(!user||requestedTab!==tab||viewVersion>view+1)return;root.innerHTML='<div class="card error">조회 실패: '+esc(e.message)+'</div>'}
  }
 
  const bankOptions=["국민은행","신한은행","우리은행","하나은행","농협은행","기업은행","카카오뱅크","토스뱅크","케이뱅크","SC제일은행","부산은행","대구은행","경남은행","광주은행","전북은행","제주은행","수협은행","우체국","새마을금고","신협","저축은행","기타"];
