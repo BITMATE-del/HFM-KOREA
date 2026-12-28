@@ -16,7 +16,7 @@ async function setup(browser,admin=false){
  const p=await browser.newPage({viewport:{width:1366,height:850}});
  p.setDefaultTimeout(6000);
  p.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
- p.on('dialog',d=>d.accept());
+ p.on('dialog',d=>p.cancelMemo&&d.type()==='prompt'?d.dismiss():d.accept());
  p.on('response',r=>{if(r.status()>=400&&r.url().includes('/api/'))console.log('HTTP',r.status(),new URL(r.url()).pathname)});
  await p.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await p.goto(origin+(admin?'/admin.html':'/'));return p;
@@ -45,11 +45,13 @@ try{
  await nav(p,'wallet');await p.click('[data-wallet-tab="'+kind+'"]');
  await fields(p,'server-wallet-form',{amount:String(amount)});
  await submit(p,'server-wallet-form','/api/wallet/requests',201);
- await tab(admin,'funding');const done=admin.waitForResponse(r=>r.url().endsWith('/decision'));
+ await tab(admin,'funding');admin.cancelMemo=true;let sent=0;admin.on('request',r=>{if(r.url().endsWith('/decision'))sent++});
+ await admin.click('[data-decision=APPROVED]');await wait(220);assert.equal(sent,0);admin.cancelMemo=false;
+ const done=admin.waitForResponse(r=>r.url().endsWith('/decision'));
  await admin.click('[data-decision=APPROVED]');assert((await done).ok());await admin.waitForSelector('[data-decision=APPROVED]',{state:'detached'});
  console.log('PASS '+kind+' and approval');
  }
- await p.reload();await p.waitForSelector('#buy-btn:enabled');
+ await p.reload();await p.waitForSelector('#platform');console.log('trade', (await p.innerText('#platform')).slice(-480));await p.waitForSelector('#buy-btn:enabled');
  await p.fill('#qty','2');await p.click('#buy-btn');await p.click('#modal-ok');await p.waitForSelector('[data-close]');
  await p.reload();await p.waitForSelector('[data-close]');console.log('PASS trade and reload');
  await p.click('[data-close]');await p.click('#modal-ok');await p.waitForSelector('[data-close]',{state:'detached'});

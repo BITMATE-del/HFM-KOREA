@@ -10,30 +10,32 @@
  var $=id=>document.getElementById(id);
  var esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  var stamp=v=>v?new Date(v).toLocaleString("ko-KR"):"-";
+ let viewVersion=0;
  async function api(path,method,body){
-  var r=await fetch(path,{method:method||"GET",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  var r=await fetch(path,{signal:window.AbortSignal?.timeout?.(20000),method:method||"GET",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   var j=await r.json().catch(()=>({error:"INVALID_RESPONSE"}));
+  if(r.status===401&&user){unauth();message("다시 로그인해 주세요.",true)}
   if(!r.ok)throw Error(j.error||"SERVER_UNAVAILABLE");
   return j;
  }
  function message(t,bad){var box=$("auth-error");if(box){box.textContent=t;box.className=bad?"error":"ok"}}
  function authenticated(u){user=u;$("loading").classList.add("hidden");$("auth-box").classList.add("hidden");$("shell").classList.remove("hidden");$("admin-name").textContent=u.name+" ("+u.username+")";render()}
- function unauth(){user=null;$("loading").classList.add("hidden");$("shell").classList.add("hidden");$("auth-box").classList.remove("hidden")}
+ function unauth(){viewVersion++;$("app").replaceChildren();user=null;$("loading").classList.add("hidden");$("shell").classList.add("hidden");$("auth-box").classList.remove("hidden")}
  async function boot(){try{var a=await api("/api/auth/me");if(a.authenticated&&a.user.role==="ADMIN")authenticated(a.user);else unauth()}catch(e){unauth();message("서버 연결 확인 실패: "+e.message,true)}}
  $("login").onsubmit=async e=>{e.preventDefault();var f=e.target;try{var r=await api("/api/auth/login","POST",{id:f.elements.id.value,password:f.elements.password.value});f.elements.password.value="";if(r.user.role!=="ADMIN"){await api("/api/auth/logout","POST",{});throw Error("ADMIN_REQUIRED")}authenticated(r.user)}catch(err){message(err.message,true)}};
- $("logout").onclick=async()=>{await api("/api/auth/logout","POST",{}).catch(()=>{});unauth()};
+ $("logout").onclick=async()=>{try{await api("/api/auth/logout","POST",{});unauth()}catch{if(user)alert("로그아웃 실패. 다시 시도하세요.")}};
  $("tabs").onclick=e=>{var b=e.target.closest("[data-tab]");if(!b)return;tab=b.dataset.tab;selectedThread=null;editingNotice=null;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));render()};
- async function render(){
+ async function render(){const view=++viewVersion;
   var root=$("app");root.innerHTML='<div class="card muted">조회 중...</div>';
   try{
-   if(tab==="overview"){var r=await api("/api/admin/overview");root.innerHTML='<div class="grid">'+[["전체 회원",r.members],["활성 회원",r.active],["공지사항",r.notices],["상담 메시지",r.messages]].map(x=>'<section class="card"><div class="label">'+x[0]+'</div><div class="metric">'+Number(x[1]||0).toLocaleString()+'</div></section>').join("")+'</div><div class="card"><h2>관리 항목</h2><p>회원 동결, 공지 게시·수정, 상담 회신 내역은 서버 데이터베이스에 저장됩니다.</p></div>'}
+   if(tab==="overview"){var r=await api("/api/admin/overview");if(view!==viewVersion)return;root.innerHTML='<div class="grid">'+[["전체 회원",r.members],["활성 회원",r.active],["공지사항",r.notices],["상담 메시지",r.messages]].map(x=>'<section class="card"><div class="label">'+x[0]+'</div><div class="metric">'+Number(x[1]||0).toLocaleString()+'</div></section>').join("")+'</div><div class="card"><h2>관리 항목</h2><p>회원 동결, 공지 게시·수정, 상담 회신 내역은 서버 데이터베이스에 저장됩니다.</p></div>'}
    if(tab==="members")await members();
    if(tab==="notices")await notices();
    if(tab==="support")await support();
    if(tab==="funding")await funding();
    if(tab==="trading")await trading();
    if(tab==="stockEvents")await stockEvents();
-  }catch(e){root.innerHTML='<div class="card error">조회 실패: '+esc(e.message)+'</div>'}
+  }catch(e){if(view!==viewVersion)return;root.innerHTML='<div class="card error">조회 실패: '+esc(e.message)+'</div>'}
  }
 
  const bankOptions=["국민은행","신한은행","우리은행","하나은행","농협은행","기업은행","카카오뱅크","토스뱅크","케이뱅크","SC제일은행","부산은행","대구은행","경남은행","광주은행","전북은행","제주은행","수협은행","우체국","새마을금고","신협","저축은행","기타"];
@@ -47,15 +49,15 @@
   inp("계좌번호"+(creating?"":" (변경 시에만 입력, 현재 끝 4자리 "+esc(x.accountLast4||"없음")+")"),"accountNumber","",creating,"text",'inputmode="numeric" maxlength="26" pattern="[0-9-]{8,26}" autocomplete="off"')+
   inp("예금주","accountHolder",x.accountHolder||"",true,"text",'maxlength="80"')+'</div></div>';
  }
- async function members(q=""){
-  var r=await api("/api/admin/members?q="+encodeURIComponent(q));
+ async function members(q=""){if(!user||tab!=="members")return;const view=++viewVersion;
+  var r=await api("/api/admin/members?q="+encodeURIComponent(q));if(view!==viewVersion)return;
   $("app").innerHTML='<div class="card"><div class="toolbar"><input id="member-search" type="search" value="'+esc(q)+'" placeholder="아이디 또는 이름 검색"><button id="member-find">조회</button><button id="member-create" class="primary">+ 회원 생성</button></div><div class="scroll"><table><thead><tr><th>아이디</th><th>이름</th><th>연락처</th><th>담당코드</th><th>가입일</th><th>상태</th><th>관리</th></tr></thead><tbody>'+r.items.map(x=>'<tr><td>'+esc(x.username)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.referral)+'</td><td>'+stamp(x.createdAt)+'</td><td><span class="pill '+(x.status==="FROZEN"?"frozen":"")+'">'+(x.status==="FROZEN"?"동결":"정상")+'</span></td><td>'+(x.role==="ADMIN"?"관리자":'<button data-open-member="'+x.id+'">관리</button>')+'</td></tr>').join("")+'</tbody></table></div></div><div id="member-detail"></div>';
   $("member-find").onclick=()=>members($("member-search").value);
   $("member-search").onkeydown=e=>{if(e.key==="Enter")members(e.target.value)};
   $("member-create").onclick=()=>memberCreate();
   $("app").onclick=e=>{var b=e.target.closest("[data-open-member]");if(b)memberDetail(b.dataset.openMember)};
  }
- async function memberCreate(){
+ async function memberCreate(){if(!user||tab!=="members")return;const view=++viewVersion;
   $("app").innerHTML='<section class="card member-edit"><div class="toolbar"><button id="member-back">회원 목록</button></div><h2>회원 생성</h2><form id="create-member-form" class="stack">'+memberFormFields(null,true)+'<div class="row"><button class="primary" type="submit">회원 생성</button></div></form></section>';
   $("member-back").onclick=()=>members();
   $("create-member-form").onsubmit=async e=>{
@@ -69,8 +71,8 @@
    }catch(err){alert(err.message==="DUPLICATE_USERNAME"?"이미 사용 중인 아이디입니다.":"회원 생성 실패: "+err.message);btn.disabled=false}
   };
  }
- async function memberDetail(id){
-  var r=await api("/api/admin/member-tools/"+id),x=r.member;
+ async function memberDetail(id){if(!user||tab!=="members")return;const view=++viewVersion;
+  var r=await api("/api/admin/member-tools/"+id),x=r.member;if(view!==viewVersion)return;
   if(x.role==="ADMIN"){alert("관리자 계정은 일반 회원 관리에서 수정할 수 없습니다.");return}
   var f=x.restrictions||{};
   $("app").innerHTML='<div class="toolbar"><button id="member-back">회원 목록</button><h2 style="margin:0">'+esc(x.name)+' · '+esc(x.username)+'</h2></div>'+
@@ -106,12 +108,12 @@
    catch(err){alert("잔액 조정 실패: "+(err.message==="FUNDS_RESERVED"?"출금 대기금액 또는 증거금이 예약돼 있어 차감할 수 없습니다.":err.message));btn.disabled=false}
   };
   try{
-   var changes=await api("/api/admin/member-tools/"+id+"/adjustments");
+   var changes=await api("/api/admin/member-tools/"+id+"/adjustments");if(view!==viewVersion)return;
    $("member-adjustment-history").innerHTML=changes.items.length?'<div class="scroll"><table><thead><tr><th>처리일시</th><th>계좌</th><th>조정액</th><th>조정 후 잔액</th></tr></thead><tbody>'+changes.items.map(y=>'<tr><td>'+stamp(y.createdAt)+'</td><td>'+(y.account==="FUTURES"?"해외선물":"국내주식")+'</td><td style="color:'+(Number(y.delta)<0?"#bd2d4b":"#176c5b")+'">'+(Number(y.delta)>0?"+":"")+Number(y.delta).toLocaleString()+'원</td><td>'+Number(y.after).toLocaleString()+'원</td></tr>').join("")+'</tbody></table></div>':'조정 내역이 없습니다.';
   }catch(err){$("member-adjustment-history").textContent="조정 기록을 불러오지 못했습니다."}
 
   try{
-   var positionData=await api("/api/admin/member-tools/"+id+"/positions");
+   var positionData=await api("/api/admin/member-tools/"+id+"/positions");if(view!==viewVersion)return;
    var positions=positionData.positions||[],corrections=positionData.corrections||[],closed=positionData.closed||[];
    $("member-futures-positions").innerHTML=
     (positions.length?'<div class="scroll"><table><thead><tr><th>종목</th><th>방향</th><th>수량</th><th>현재 평균가</th><th>관리</th></tr></thead><tbody>'+
@@ -149,8 +151,8 @@
  }
 
  var eventSelection=new Set(),eventSearch="",eventKey=crypto.randomUUID();
- async function stockEvents(){
-  var root=$("app"),result=await api("/api/admin/stock-events?q="+encodeURIComponent(eventSearch));
+ async function stockEvents(){if(!user||tab!=="stockEvents")return;const view=++viewVersion;
+  var root=$("app"),result=await api("/api/admin/stock-events?q="+encodeURIComponent(eventSearch));if(view!==viewVersion)return;
   var members=result.members||[],grants=result.grants||[];
   root.innerHTML='<section class="card"><h2>주식 이벤트 지급</h2><p class="muted">가상 체결 계정에 지급되는 모의주식입니다. 기존 보유 주식에 합산되며 지급일부터 21일간 이벤트 지급분 매도가 제한됩니다. 실제 증권 소유권 지급이 아닙니다.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">'+
    '<div><label>대상 회원 검색<input id="event-search" type="search" placeholder="아이디 · 이름" value="'+esc(eventSearch)+'" style="width:100%"></label><div id="event-members" style="max-height:270px;overflow:auto;margin-top:12px">'+members.map(m=>'<label style="display:flex;gap:9px;align-items:center;padding:9px 4px;border-bottom:1px solid #eef1f5"><input type="checkbox" data-event-user="'+esc(m.id)+'" '+(eventSelection.has(String(m.id))?'checked':'')+'><span>'+esc(m.username)+' <small class="muted">'+esc(m.name)+'</small></span></label>').join('')+'</div><p class="muted">선택 회원 '+eventSelection.size+'명 · 한 번에 최대 100명</p></div>'+
@@ -184,8 +186,8 @@
    catch(error){alert("지급 취소 실패: "+error.message);button.disabled=false}
   };
  }
- async function notices(){
-  var r=await api("/api/admin/notices");cache.notices=r.items;
+ async function notices(){if(!user||tab!=="notices")return;const view=++viewVersion;
+  var r=await api("/api/admin/notices");if(view!==viewVersion)return;cache.notices=r.items;
   var obj=editingNotice?cache.notices.find(x=>x.id===editingNotice):null;
   $("app").innerHTML='<section class="card" id="notice-editor"><h2>'+(obj?"공지 수정":"공지 작성")+'</h2><form id="notice-form" class="notice-form"><label>제목<input name="title" maxlength="160" required style="width:100%" value="'+esc(obj?.title||"")+'"></label><label>내용<textarea name="body" maxlength="10000" required>'+esc(obj?.body||"")+'</textarea></label><div class="row"><label><input name="pinned" type="checkbox" '+(obj?.pinned?"checked":"")+'> 상단 고정</label><label><input name="visible" type="checkbox" '+(obj?.visible!==false?"checked":"")+'> 공개</label></div><div class="row"><button class="primary" type="submit">'+(obj?"수정 저장":"공지 등록")+'</button>'+(obj?'<button type="button" id="notice-new">신규 작성</button>':"")+'</div></form></section><section class="card"><h2>등록 공지</h2><div class="scroll"><table><thead><tr><th>제목</th><th>등록일</th><th>노출</th><th>작업</th></tr></thead><tbody>'+r.items.map(x=>'<tr><td>'+esc(x.title)+(x.pinned?" · 고정":"")+'</td><td>'+stamp(x.createdAt)+'</td><td>'+(x.visible?"공개":"비공개")+'</td><td><button data-edit="'+x.id+'">수정</button> <button class="danger" data-delete="'+x.id+'">삭제</button></td></tr>').join("")+'</tbody></table></div></section>';
   $("notice-form").onsubmit=async e=>{e.preventDefault();var f=e.target,values={title:f.elements.title.value,body:f.elements.body.value,pinned:f.elements.pinned.checked,visible:f.elements.visible.checked};try{await api(obj?"/api/admin/notices/"+obj.id:"/api/admin/notices",obj?"PATCH":"POST",values);editingNotice=null;await notices()}catch(err){alert(err.message)}};
@@ -194,12 +196,12 @@
  }
 
 
- async function trading(){
-  var [o,p,r]=await Promise.all([api("/api/admin/trading/orders"),api("/api/admin/trading/positions"),api("/api/admin/trading/reconciliation")]);
+ async function trading(){if(!user||tab!=="trading")return;const view=++viewVersion;
+  var [o,p,r]=await Promise.all([api("/api/admin/trading/orders"),api("/api/admin/trading/positions"),api("/api/admin/trading/reconciliation")]);if(view!==viewVersion)return;
   $("app").innerHTML='<div class="grid"><section class="card"><div class="label">보류 주문</div><div class="metric">'+r.summary.held_orders+'</div></section><section class="card"><div class="label">해외선물 체결 기록</div><div class="metric">'+r.summary.recorded_fills+'</div></section><section class="card"><div class="label">서버 포지션</div><div class="metric">'+r.summary.open_positions+'</div></section><section class="card"><div class="label">잔고·원장 불일치</div><div class="metric" style="color:'+(r.walletMismatchCount?'#c72a39':'#196c57')+'">'+r.walletMismatchCount+'</div></section></div>'+(r.walletMismatchCount?'<div class="card error">일치하지 않는 회원 계좌가 있습니다. 해당 건을 확인해 주세요. '+r.affectedUsers.map(x=>esc(x.username)).join(', ')+'</div>':'')+'<div class="grid"><section class="card"><div class="label">국내주식 내부 체결</div><div class="metric">'+Number(r.stockSummary?.internal_stock_fills||0).toLocaleString()+'</div></section><section class="card"><div class="label">국내주식 보유 종목</div><div class="metric">'+Number(r.stockSummary?.stock_positions||0).toLocaleString()+'</div></section><section class="card"><div class="label">국내주식 체결·원장 불일치</div><div class="metric" style="color:'+(Number(r.stockSummary?.stock_ledger_mismatches||0)?'#c72a39':'#196c57')+'">'+Number(r.stockSummary?.stock_ledger_mismatches||0)+'</div></section><section class="card"><div class="label">국내주식 보유·체결 정합성 오류</div><div class="metric" style="color:'+(Number(r.stockSummary?.invalid_stock_fills||0)+Number(r.stockSummary?.invalid_stock_positions||0)?'#c72a39':'#196c57')+'">'+(Number(r.stockSummary?.invalid_stock_fills||0)+Number(r.stockSummary?.invalid_stock_positions||0))+'</div></section></div><div class="card"><h2>회원 주문 내역</h2><p class="muted">국내주식은 서버 내부 체결, 해외선물 지정가 주문은 서버 보류 상태로 표시됩니다. 거래소 실주문은 발생하지 않습니다.</p><div class="scroll"><table><thead><tr><th>접수일</th><th>회원</th><th>종목</th><th>방향</th><th>유형</th><th>수량</th><th>지정가</th><th>상태</th></tr></thead><tbody>'+o.items.map(x=>'<tr><td>'+stamp(x.createdAt)+'</td><td>'+esc(x.username)+'</td><td>'+esc(x.symbol)+'</td><td>'+(x.side==="BUY"?"매수":"매도")+'</td><td>'+(x.type==="LIMIT"?"지정가":"시장가")+'</td><td>'+x.qty+'</td><td>'+Number(x.limitPrice||0).toLocaleString()+'</td><td><span class="pill">'+({HELD:"보류",CANCELLED:"취소",FILLED:"체결",REJECTED:"거절"}[x.status]||esc(x.status))+'</span></td></tr>').join("")+'</tbody></table></div></div><div class="card"><h2>서버 포지션</h2><p class="muted">가상 브라우저 거래 기록은 포함되지 않습니다.</p><div class="scroll"><table><thead><tr><th>회원</th><th>종목</th><th>방향</th><th>수량</th><th>진입가</th><th>상태</th></tr></thead><tbody>'+p.items.map(x=>'<tr><td>'+esc(x.username)+'</td><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+x.qty+'</td><td>'+Number(x.entry).toLocaleString()+'</td><td>'+esc(x.state)+'</td></tr>').join("")+'</tbody></table></div></div>';
  }
- async function funding(){
-  var r=await api("/api/admin/funding");
+ async function funding(){if(!user||tab!=="funding")return;const view=++viewVersion;
+  var r=await api("/api/admin/funding");if(view!==viewVersion)return;
   var kind={DEPOSIT:"입금",WITHDRAW:"출금",TRANSFER:"자산이동"};
   var status={PENDING:"승인 대기",APPROVED:"승인",REJECTED:"거절"};
   $("app").innerHTML='<div class="card"><h2>입출금 및 자산이동 요청</h2><p class="muted">입금·출금은 외부 자금 확인 후 수동 승인합니다. 승인 시 거래 계좌 장부에 반영됩니다.</p><div class="scroll"><table><thead><tr><th>신청일</th><th>회원</th><th>구분</th><th>계좌</th><th>금액</th><th>상태</th><th>처리</th></tr></thead><tbody>'+r.items.map(x=>'<tr><td>'+stamp(x.createdAt)+'</td><td>'+esc(x.username)+'<br><span class="muted">'+esc(x.name)+'</span></td><td>'+esc(kind[x.kind]||x.kind)+'</td><td>'+(x.account==="FUTURES"?"해외선물":"국내주식")+'</td><td>'+Number(x.amount).toLocaleString()+'원</td><td><span class="pill '+(x.status==="REJECTED"?"frozen":"")+'">'+esc(status[x.status]||x.status)+'</span></td><td>'+(x.status==="PENDING"?'<button data-funding="'+x.id+'" data-decision="APPROVED">승인</button> <button class="danger" data-funding="'+x.id+'" data-decision="REJECTED">거절</button>':'<span class="muted">'+esc(x.reviewNote||"처리 완료")+'</span>')+'</td></tr>').join("")+'</tbody></table></div></div>';
@@ -207,18 +209,20 @@
    var b=e.target.closest("[data-funding]");if(!b)return;
    var yes=b.dataset.decision==="APPROVED";
    if(!confirm(yes?"외부 입출금 사실을 확인했습니까? 승인하면 계좌 잔고 원장에 반영됩니다.":"이 요청을 거절하시겠습니까?"))return;
-   var note=prompt("관리 메모 (선택)","")||"";
-   try{await api("/api/admin/funding/"+b.dataset.funding+"/decision","POST",{decision:b.dataset.decision,verified:yes,note});await funding()}
-   catch(err){alert("처리에 실패했습니다: "+err.message)}
+   if(b.disabled)return;
+   var note=prompt("관리 메모 (선택)","");if(note===null)return;
+   const controls=b.closest("tr").querySelectorAll("[data-funding]");controls.forEach(x=>x.disabled=true);
+   try{await api("/api/admin/funding/"+b.dataset.funding+"/decision","POST",{decision:b.dataset.decision,verified:yes,note});if(view===viewVersion)await funding()}
+   catch(err){controls.forEach(x=>x.disabled=false);alert("신청 상태를 다시 조회하세요. "+err.message)}
   };
  }
- async function support(){
+ async function support(){if(!user||tab!=="support")return;const view=++viewVersion;
   if(!selectedThread){
-   var r=await api("/api/admin/support");
+   var r=await api("/api/admin/support");if(view!==viewVersion)return;
    $("app").innerHTML='<div class="card"><h2>상담 회원 목록</h2><table><thead><tr><th>회원</th><th>최근 메시지</th><th>메시지 수</th><th></th></tr></thead><tbody>'+r.items.map(x=>'<tr><td>'+esc(x.username)+' · '+esc(x.name)+'</td><td>'+stamp(x.lastAt)+'</td><td>'+x.messages+'</td><td><button data-thread="'+x.userId+'">상담 보기</button></td></tr>').join("")+'</tbody></table></div>';
    $("app").onclick=e=>{var b=e.target.closest("[data-thread]");if(b){selectedThread=b.dataset.thread;support()}};
   }else{
-   var r=await api("/api/admin/support/"+selectedThread);
+   var r=await api("/api/admin/support/"+selectedThread);if(view!==viewVersion)return;
    $("app").innerHTML='<div class="card"><div class="toolbar"><button id="support-back">목록</button><h2 style="margin:0">상담 내역</h2></div>'+r.items.map(x=>'<div class="line"><span class="pill">'+(x.sender==="ADMIN"?"관리자":"회원")+'</span> <span class="muted">'+stamp(x.created_at)+'</span><p style="white-space:pre-wrap;color:#203c61">'+esc(x.message)+'</p></div>').join("")+'<form id="support-reply" class="stack" style="margin-top:18px"><textarea name="message" required maxlength="3000" placeholder="답변을 입력하세요"></textarea><button class="primary">답변 전송</button></form></div>';
    $("support-back").onclick=()=>{selectedThread=null;support()};
    $("support-reply").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/support/"+selectedThread,"POST",{message:e.target.elements.message.value});support()}catch(err){alert(err.message)}};
