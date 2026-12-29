@@ -772,24 +772,32 @@ function renderTopOfBook(id){
  const key=id+"|"+(futuresPeriods[session.tf]||"1min"),past=futuresFeed.historyView[key];
  const note=$('#live-prices'),current=$('#book-current'),tickData=liveTicks[id];
  const recent=tickData&&tickData.month===top?.contract&&Date.now()-tickData.stamp<15000;
- if(note)note.textContent=(past?'과거 차트 · 현재 호가 별도':top?top.contract+'  매수 '+shownPrice(top.bid.price,symbol)+'  /  매도 '+shownPrice(top.ask.price,symbol):'호가 확인 중');
+ if(note)note.textContent=(past?'과거 차트 · 현재 호가 별도':top?top.contract+'  매수 '+shownPrice(top.bid.price,symbol)+'  /  매도 '+shownPrice(top.ask.price,symbol):'실시간 호가 확인 중');
  if(current){current.textContent=price(id)>0?shownPrice(price(id),symbol):'—';current.title=recent?'최근 체결가':'최근 조회 가격';}
  const caption=$('.book-middle small');if(caption)caption.textContent=recent?'체결가':'최근가';
  const size=x=>Number.isFinite(x?.size)&&x.size>=0?fmt(x.size):'—';
  if($('#ask-total'))$('#ask-total').textContent=size(top?.ask);
  if($('#bid-total'))$('#bid-total').textContent=size(top?.bid);
  if(!top){
-  ask.innerHTML='<div class="stock-orderbook-empty">유효한 호가 대기 중</div>';bid.replaceChildren();return;
+  ask.innerHTML='<div class="stock-orderbook-empty">실시간 호가 확인 중</div>';bid.replaceChildren();return;
  }
- const maxSize=Math.max(1,top.ask.size||0,top.bid.size||0);
+ // Actual provider depth is L1 only. Additional price steps and changing
+ // quantities are display-only animation, never transmitted for execution.
+ const frame=Math.floor(Date.now()/1100);
+ const sample=(side,level)=>{
+  const seed=(frame*1664525+level*1013904223+(side==='ask'?1259:7919)+id.split('').reduce((a,c)=>a+c.charCodeAt(0),0))>>>0;
+  return 1+(seed%24);
+ };
+ const maxSize=Math.max(25,top.ask.size||0,top.bid.size||0);
  function row(side,i){
   const level=side==='ask'?9-i:i,x=top[side],real=level===0;
   const px=roundTick(Number(x.price)+(side==='ask'?level:-level)*tick,tick);
-  const width=real?Math.round((x.size||0)/maxSize*80):0;
-  const label=real?(side==='ask'?'매도':'매수'):'참고';
-  return '<div class="book-row '+side+' '+(real?'is-real':'is-reference')+'" data-book-price="'+px+'" title="'+(real?'최우선 호가':'지정가 입력용 가격 간격 · 잔량 미제공')+'" role="button" tabindex="0"><span class="level-bar" style="width:'+width+'%"></span><span class="mono">'+(real?size(x):'—')+'</span><strong class="mono '+side+'-price">'+shownPrice(px,symbol)+'</strong><span>'+label+'</span></div>';
+  const volume=real?x.size:sample(side,level);
+  const width=Math.round(volume/maxSize*80);
+  const label=side==='ask'?'매도':'매수';
+  return '<div class="book-row '+side+' '+(real?'is-real':'is-reference')+'" data-book-price="'+px+'" title="'+(real?'실제 최우선 호가':'화면 표시용 변동 잔량 · 실제 시장 잔량 아님')+'" role="button" tabindex="0"><span class="level-bar" style="width:'+width+'%"></span><span class="mono">'+fmt(volume)+'</span><strong class="mono '+side+'-price">'+shownPrice(px,symbol)+'</strong><span>'+label+'</span></div>';
  }
- const tag=[id,top.contract,top.asOf,top.bid.price,top.ask.price,top.bid.size,top.ask.size].join('|');
+ const tag=[id,top.contract,top.asOf,top.bid.price,top.ask.price,top.bid.size,top.ask.size,frame].join('|');
  if(ask.dataset.snapshot===tag&&bid.childElementCount)return;
  ask.dataset.snapshot=tag;ask.innerHTML=Array.from({length:10},(_,i)=>row('ask',i)).join('');
  bid.innerHTML=Array.from({length:10},(_,i)=>row('bid',i)).join('');
