@@ -288,6 +288,11 @@ function htsDownload(req,res,setupName,setupBytes,setupDigest){
 http.createServer(async (req,res)=>{
  try{
   const url=new URL(req.url,"http://localhost");
+  if(url.pathname==="/hts/hfm-install"){
+   if(!["GET","HEAD"].includes(req.method)){res.writeHead(405,{"Allow":"GET, HEAD"});return res.end()}
+   res.writeHead(302,{"Location":"https://github.com/BITMATE-del/HFM-KOREA/releases/download/v0.4.3/HFM-KOREA-HTS-Setup-0.4.3-x64.exe","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+   return res.end();
+  }
   if(url.pathname==="/hts/download")return htsDownload(req,res,setupName,setupBytes,setupDigest);
   if(url.pathname==="/hts/previous"){
    const prior=fs.readFileSync(path.join(root,"installers",oldName));
