@@ -29,6 +29,7 @@ manageFuturesLiveStream();
 const el=x=>document.querySelector(x),key='NQ|1min',check=(n)=>{let a=el('#book-current').textContent,b=el('#trade-current').textContent,c=f.bars[key].candles.at(-1).close;console.log(a,b,c);if(a!==b||Number(a.replaceAll(',',''))!==n||c!==n)throw Error([a,b,c,n].join('/'))};
 if(!el('#hfm-market-chart canvas'))throw Error('no chart');
 if(el('#ask-total').textContent!=='25'||el('#bid-total').textContent!=='13')throw Error('sizes');
+if(el('#book-rows').querySelectorAll('.book-row').length!==1||el('#bid-rows').querySelectorAll('.book-row').length!==1||document.querySelectorAll('.is-reference').length||document.querySelector('.orderbook-panel').textContent.includes('참고'))throw Error('fabricated-depth');
 await pullFuturesChartTrades();check(22002);
 const emit=(timestamp,close,contract='NQH7')=>es.dispatchEvent(new MessageEvent('bar',{data:JSON.stringify({source:'MASSIVE_FUTURES_AGG_1SEC',product:'NQ',timestamp,open:22001,high:22005,low:21999,close,volume:5,contract})}));
 f.bars["NQ|5min"]={...f.bars[key],candles:[{...f.bars[key].candles.at(-1),time:Math.floor(Date.now()/300000)*300}]};const now=Date.now();emit(now+120,22003);check(22003);if(f.bars['NQ|5min'].candles.at(-1).close!==22003)throw Error('5min');emit(now-800,22001);check(22003);emit(now+250,22004,'NQM7');check(22003);
