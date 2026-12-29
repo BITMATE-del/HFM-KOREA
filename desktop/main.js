@@ -183,6 +183,7 @@ function loadWorkspace(){
   width:Math.min(1600,display.width),height:Math.min(1000,display.height),
   minWidth:980,minHeight:670,
   backgroundColor:"#eef2f8",show:false,autoHideMenuBar:true,
+  icon:path.join(__dirname,"build","icon.png"),
   webPreferences:{preload:path.join(__dirname,"preload.js"),nodeIntegration:false,
    contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}
  });
@@ -260,6 +261,7 @@ function createDetached(kind,options={}){
   ...(preferred?{x:preferred.x,y:preferred.y}:{}),
   minWidth:kind==="order"?390:kind==="chart"?560:620,minHeight:kind==="positions"?270:390,
   backgroundColor:"#eef2f7",show:false,autoHideMenuBar:true,
+  icon:path.join(__dirname,"build","icon.png"),
   webPreferences:{preload:path.join(__dirname,"detached-preload.js"),nodeIntegration:false,
    contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}
  });

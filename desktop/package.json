@@ -1,17 +1,20 @@
 {
   "name": "hfm-korea-hts-desktop",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "HFM KOREA native multi-pane Windows HTS sharing the existing authenticated trading backend",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "dist:win": "electron-builder --win --x64 --publish never"
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "prepare:icon": "node scripts/generate-icon.cjs",
+    "predist:win": "npm run prepare:icon"
   },
   "devDependencies": {
     "electron": "45.3.4",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "sharp": "^0.34.2"
   },
   "build": {
     "appId": "kr.co.hfmkorea.hts",
@@ -33,7 +36,8 @@
       "layout-store.cjs",
       "detached.html",
       "detached.js",
-      "detached-preload.js"
+      "detached-preload.js",
+      "build/icon.png"
     ],
     "asar": true,
     "win": {
@@ -50,14 +54,16 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "artifactName": "HFM-KOREA-HTS-Setup-${version}-${arch}.${ext}"
+      "artifactName": "HFM-KOREA-HTS-Setup-${version}-${arch}.${ext}",
+      "shortcutName": "HFM KOREA HTS"
     },
     "portable": {
       "artifactName": "HFM-KOREA-HTS-Portable-${version}-${arch}.${ext}"
