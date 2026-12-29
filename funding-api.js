@@ -13,8 +13,8 @@ let ready=null;
 async function ensure(){if(!ready)ready=(async()=>{await core.ensureReady();const c=await pool.connect();try{await c.query("BEGIN");await c.query("SELECT pg_advisory_xact_lock(18202,2027)");for(const sql of statements)await c.query(sql);await c.query("COMMIT")}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e}finally{c.release()}})().catch(e=>{ready=null;throw e});return ready}
 function json(res,status,body){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body))}
 async function read(req){let size=0;const bufs=[];for await(const p of req){size+=p.length;if(size>8000)throw Error("BODY_TOO_LARGE");bufs.push(p)}try{const a=JSON.parse(Buffer.concat(bufs).toString());if(!a||Array.isArray(a)||typeof a!=="object")throw Error();return a}catch{throw Error("INVALID_JSON")}}
-const fields="id,user_id,kind,account,amount,status,reviewed_by,reviewed_at,review_note,created_at";
-function serialize(row){return {id:String(row.id),kind:row.kind,account:row.account,amount:String(row.amount),status:row.status,reviewNote:row.review_note,createdAt:row.created_at,reviewedAt:row.reviewed_at}}
+const fields="id,kind,account,amount,status,reviewed_at,created_at";
+function serialize(row){return {id:String(row.id),kind:row.kind,account:row.account,amount:String(row.amount),status:row.status,createdAt:row.created_at,reviewedAt:row.reviewed_at}}
 // Repair only verifiable missing wallet rows. Never erase or silently zero
 // accounts with historical orders, positions, approved deposits or ledger entries.
 async function wallet(c,user){
@@ -126,7 +126,7 @@ async function route(req,res,url){
   }
   if(p==="/api/admin/funding"&&req.method==="GET"){
    const r=await pool.query("SELECT f.*,u.username,u.full_name FROM hf_funding_requests f JOIN hf_users u ON u.id=f.user_id ORDER BY CASE WHEN f.status='PENDING' THEN 0 ELSE 1 END,f.id DESC LIMIT 250");
-   return json(res,200,{items:r.rows.map(x=>({...serialize(x),username:x.username,name:x.full_name}))}),true;
+   return json(res,200,{items:r.rows.map(x=>({...serialize(x),reviewNote:x.review_note,username:x.username,name:x.full_name}))}),true;
   }
   const match=p.match(/^\/api\/admin\/funding\/(\d+)\/decision$/);
   if(match&&req.method==="POST"){

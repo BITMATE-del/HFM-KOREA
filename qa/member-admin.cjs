@@ -16,7 +16,7 @@ async function setup(browser,admin=false){
  const p=await browser.newPage({viewport:{width:1366,height:850}});
  p.setDefaultTimeout(6000);
  p.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
- p.on('dialog',d=>p.cancelMemo&&d.type()==='prompt'?d.dismiss():d.accept());
+ p.on('dialog',d=>p.cancelMemo&&d.type()==='prompt'?d.dismiss():d.accept(d.type()==='prompt'?p.memo:undefined));
  p.on('response',r=>{if(r.status()>=400&&r.url().includes('/api/'))console.log('HTTP',r.status(),new URL(r.url()).pathname)});
  await p.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await p.goto(origin+(admin?'/admin.html':'/'));return p;
@@ -50,10 +50,17 @@ try{
  await fields(p,'server-wallet-form',{amount:String(amount)});
  await wait(550);assert.equal(await p.inputValue('#server-wallet-form [name=amount]'),String(amount));await submit(p,'server-wallet-form','/api/wallet/requests',201);
  await tab(admin,'funding');admin.cancelMemo=true;let sent=0;admin.on('request',r=>{if(r.url().endsWith('/decision'))sent++});
- await admin.click('[data-decision=APPROVED]');await wait(220);assert.equal(sent,0);admin.cancelMemo=false;
+ await admin.click('[data-decision=APPROVED]');await wait(220);assert.equal(sent,0);admin.cancelMemo=false;admin.memo='private-note-'+kind;
  const done=admin.waitForResponse(r=>r.url().endsWith('/decision'));
  await admin.click('[data-decision=APPROVED]');assert((await done).ok());await admin.waitForSelector('[data-decision=APPROVED]',{state:'detached'});
- console.log('PASS '+kind+' and approval');
+ await admin.getByText(admin.memo,{exact:true}).waitFor();
+ const member=await p.request.get(origin+'/api/wallet/requests');assert(member.ok());
+ const body=await member.json();assert(body.items.some(x=>x.kind===kind.toUpperCase()&&x.status==='APPROVED'));
+ assert.doesNotMatch(JSON.stringify(body),/private-note-|reviewNote|review_note/);
+ assert.equal((await p.request.get(origin+'/api/admin/funding')).status(),403);
+ await nav(p,'wallet');await p.locator('tr').filter({hasText:kind==='deposit'?'입금':'출금'}).filter({hasText:'승인완료'}).first().waitFor();
+ assert.doesNotMatch(await p.innerText('#main-content'),/private-note-/);
+ console.log('PASS '+kind+' approval, admin-only memo, member status');
  }
  await p.reload();await p.waitForSelector('#platform');await p.waitForSelector('#buy-btn:enabled');
  await p.fill('#qty','2');await p.click('#buy-btn');await p.click('#modal-ok');await p.waitForSelector('[data-close]');
