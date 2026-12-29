@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "desktop/package.json"
+      - "desktop/scripts/**"
+      - "desktop/tests/**"
       - ".github/workflows/desktop-hts-auto-release.yml"
 permissions:
   contents: write
